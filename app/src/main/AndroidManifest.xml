@@ -51,6 +51,9 @@
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <!-- The icon on Android Auto: needs its Unknown sources developer option when sideloaded -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- Dial pictures for the Android Auto tiles; readable by Android Auto, holds nothing private -->
+        <provider android:name=".CarTileProvider" android:authorities="com.louij2.s1dash.tiles" android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <service android:name=".S1CarService" android:exported="true">
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
