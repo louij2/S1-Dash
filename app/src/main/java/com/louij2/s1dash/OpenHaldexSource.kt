@@ -49,6 +49,8 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
     }
 
     @Volatile private var lastSettings = 0L
+    /** Off until the settings say which generation this is, so a PQ car never flashes "ASR OFF". */
+    @Volatile private var asrReliable = false
 
     /** Switches OpenHaldex's "Enable Live Diagnostics" (the Haldex voltage and temperatures need it). */
     fun setLiveDiag(on: Boolean) = commands.offer {
@@ -187,7 +189,7 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
             if (o.has(k) && !o.isNull(k)) DataHub.put(FLAG_KEYS.getValue(k), if (o.optBoolean(k) == onWhen) 1.0 else 0.0)
         }
         flag("tcOn", false)
-        flag("asrOn", false)
+        if (asrReliable) flag("asrOn", false) // a PQ car's asrOn is always false: see OhConfig.asrFlagReliable
         flag("hazardActive", true)
         flag("extButtonActive", true)
         o.optJSONObject("driveMode")?.let { d -> if (!d.isNull("forcing")) DataHub.put("hxDriveForce", d.optDouble("forcing", -1.0)) }
@@ -197,6 +199,7 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
      *  in standalone mode it turns Stock into "keep the last mode". The UI explains a tap that didn't take. */
     private fun readSettings(o: JSONObject) {
         DataHub.status["ohDisabled"] = if (o.optBoolean("disableController")) "1" else "0"
+        asrReliable = OhConfig.asrFlagReliable(if (o.has("haldexGeneration")) o.optInt("haldexGeneration") else null)
         DataHub.status["ohStandalone"] = if (o.optBoolean("isStandalone")) "1" else "0"
         // Off by default in the firmware; without it there's no Haldex voltage or temperature.
         DataHub.status["ohLiveDiag"] = if (o.optBoolean("liveDiagEnabled")) "1" else "0"

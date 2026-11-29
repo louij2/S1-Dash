@@ -118,4 +118,12 @@ class OhConfigTest {
         val b = OhConfig.backup(live(), "OpenHaldex-C6", true, null, false, "t", "d")
         assertTrue(OhConfig.wifiSteps(b, "OpenHaldex-C6", "Tbox", "", "").isEmpty())
     }
+
+    @Test fun asrFlagOnlyTrustedOnMqb() {
+        // PQ (the S1 is 51): the firmware's asrOn is the ESP unit-type bit, always "off". Unknown = don't trust.
+        listOf(1, 2, 4, 51).forEach { assertFalse("gen $it", OhConfig.asrFlagReliable(it)) }
+        assertFalse(OhConfig.asrFlagReliable(null))
+        assertTrue(OhConfig.asrFlagReliable(50))
+        assertTrue(OhConfig.asrFlagReliable(52))
+    }
 }

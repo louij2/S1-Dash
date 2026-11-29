@@ -33,6 +33,13 @@ object OhConfig {
     /** This many settings changing between two reads is a reset or a different controller, not someone tweaking. */
     const val MANY = 6
 
+    /**
+     * Whether OpenHaldex's asrOn means anything for this generation. On PQ cars (gens 1, 2, 4, 51)
+     * firmware up to at least 11.10 reads it from Bremse_1's control-unit-type bit, which is 1 on
+     * every car with ESP, so it says "ASR off" all the time. Only MQB's ESP_21 has a real ASR-only bit.
+     */
+    fun asrFlagReliable(generation: Int?) = generation == 50 || generation == 52
+
     data class Change(val key: String, val was: String, val now: String)
     enum class Verdict { SAME, SMALL, SUSPECT }
 
