@@ -76,7 +76,7 @@ object DataHub {
         "disMediaPop" to "1",         // show the media page for a few seconds when the track changes
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
-        "carPaint" to "misano",       // your S1's paint, for the start-up and the menu car
+        "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
         "carRoof" to "body",          // contrast roof colour, or "body"
         "startupAnim" to "1",         // your car at start-up, then the needle sweep
         "needleSweep" to "1",
