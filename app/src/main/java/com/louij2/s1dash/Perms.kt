@@ -24,6 +24,7 @@ object Perms {
             o.put("notif", (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled())
             o.put("battery", (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
         }
+        if (DataHub.setting("disNav") == "1" || DataHub.setting("disMedia") == "1") o.put("listener", MediaNav.allowed(ctx))
         if (DataHub.setting("ecuAdapter") != "none" && Build.VERSION.SDK_INT >= 31) {
             o.put("bluetooth", ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
                 ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED)
@@ -45,6 +46,7 @@ object Perms {
                 } else Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.packageName)
             }
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
+            "listener" -> MediaNav.askIntent()
             "bluetooth" -> {
                 if (Build.VERSION.SDK_INT >= 31 && !asked(a, which)) {
                     markAsked(a, which)
