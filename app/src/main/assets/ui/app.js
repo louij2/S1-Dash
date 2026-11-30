@@ -9,7 +9,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", backupServer: "", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -22,6 +22,7 @@
     var demoBackups = [{ name: "openhaldex-2026-11-27T08-12-40Z.json", at: "2026-11-27T08:12:40Z", fw: "11.10.0", gen: 51, where: "both" },
       { name: "openhaldex-2026-11-24T17-02-11Z.json", at: "2026-11-24T17:02:11Z", fw: "11.10.0", gen: 51, where: "both" },
       { name: "openhaldex-2026-11-13T09-30-00Z-3fa9c2d1e077.json", at: "2026-11-13T09:30:00Z", fw: "11.8.2", gen: 51, where: "server" }];
+    var demoPaused = false, DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a2c91"/><stop offset="1" stop-color="#e0475b"/></linearGradient></defs><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="48" r="24" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5"/></svg>');
     var t0 = Date.now(), peak = 0, logging = false, demoSlip = /[?&]slip/.test(location.search), demoGears = [1, 2, 3, 4, 5, 6];
     return {
       snapshot: function () {
@@ -48,6 +49,23 @@
       clutchInfo: function () { return JSON.stringify({ gears: demoGears }); }, clutchReset: function () { demoGears = []; },
       haldexDtcs: function () { return JSON.stringify({ state: "done", dtcs: [] }); },
       haldexDtcRead: function () {}, haldexDtcClear: function () {},
+      // ?media and ?nav pretend a song is playing and a route is running, for the centre display pages.
+      nowPlaying: function () {
+        if (!/[?&]media/.test(location.search)) return "";
+        var t = (Date.now() - t0) % 243000;
+        return JSON.stringify({ title: "Midnight City", artist: "M83", app: "Spotify", playing: !demoPaused, pos: 98000 + (/[?&]still/.test(location.search) ? 0 : t), dur: 243000, art: "demo" });
+      },
+      mediaArt: function () { return DEMO_ART; },
+      navInfo: function () {
+        if (!/[?&]nav/.test(location.search)) return "";
+        var m = /[?&]still/.test(location.search) ? 300 : Math.max(0, 900 - Math.floor((Date.now() - t0) / 1000) * 25);
+        return JSON.stringify({ app: "Google Maps", dist: m >= 1000 ? (m / 1000).toFixed(1) + " km" : m + " m", meters: m, instruction: "Turn right onto London Road", eta: "18:42", remain: "12 min · 8.2 km", turn: "right" });
+      },
+      mediaControl: function (c) { if (c === "toggle") demoPaused = !demoPaused; },
+      mediaSources: function () {
+        return JSON.stringify({ allowed: true, players: [{ app: "Spotify", pkg: "com.spotify.music", title: "Midnight City", artist: "M83", state: "playing" }],
+          notifications: [{ app: "Google Maps", pkg: "com.google.android.apps.maps", category: "navigation", title: "300 m", text: "Turn right onto London Road", nav: true }] });
+      },
       ohBackups: function () { return JSON.stringify({ server: !!settings.backupServer, list: demoBackups }); },
       ohBackupsRefresh: function () {}, ohKeepConfig: function () { demoCfg = ""; },
       ohBackupNow: function () { demoMsg = "Backed up. Copy in Downloads/openhaldex-2026-11-27T10-00-00Z.json"; },
@@ -644,7 +662,103 @@
     $("d-msg").className = "msg " + m[0];
     $("d-msg").innerHTML = m[1];
     if ($("perf-stats").className.indexOf("on") >= 0) updateTiles("perf-tiles");
+    renderDisPages();
   }
+
+  // ---------- centre display pages: car, navigation, media ----------
+  // Like the S1's own cluster: the next turn takes the display about 1 km before it and gives it
+  // back after; a new track shows for a few seconds. A tap (or OK on the highlight) changes page;
+  // with only the car page, a tap opens All-wheel drive as before.
+  var NAV_TAKE_M = 1000, MEDIA_POP_MS = 6000;
+  var dis = { user: "car", shown: "car", popUntil: 0, track: "", navDone: "", navAuto: false, artKey: "", media: null, nav: null };
+  function parseOr(f) { try { var x = f(); return x ? JSON.parse(x) : null; } catch (e) { return null; } }
+  function disPages() {
+    dis.nav = settings.disNav === "1" && typeof B.navInfo === "function" ? parseOr(B.navInfo) : null;
+    dis.media = settings.disMedia === "1" && typeof B.nowPlaying === "function" ? parseOr(B.nowPlaying) : null;
+    var p = ["car"];
+    if (dis.nav) p.push("nav");
+    if (dis.media) p.push("media");
+    return p;
+  }
+  function disChoose(pages) {
+    var now = Date.now(), n = dis.nav, m = dis.media;
+    // A turn that's close takes the display, once per turn: tapping away from it is respected.
+    var turnKey = n ? n.instruction : "";
+    var close = n && n.meters >= 0 && n.meters <= NAV_TAKE_M;
+    if (close && dis.navDone !== turnKey) dis.navAuto = true;
+    if (!close) { dis.navAuto = false; dis.navDone = ""; } // past the turn (or none): the next one may take the display
+    if (dis.navAuto && pages.indexOf("nav") >= 0) return "nav";
+    // A new track shows briefly (not on the first song after starting).
+    var track = m ? m.title + "|" + m.artist : "";
+    if (track && dis.track && track !== dis.track && settings.disMediaPop === "1") dis.popUntil = now + MEDIA_POP_MS;
+    dis.track = track || dis.track;
+    if (now < dis.popUntil && pages.indexOf("media") >= 0) return "media";
+    return pages.indexOf(dis.user) >= 0 ? dis.user : "car";
+  }
+  var TURNS = {
+    straight: '<path d="M50 92V30" fill="none" stroke="#f4f4f4" stroke-width="10"/><path d="M28 36L50 10l22 26z" fill="#f4f4f4"/>',
+    right: '<path d="M38 92V52c0-8 5-13 13-13h20" fill="none" stroke="#f4f4f4" stroke-width="10" stroke-linejoin="round"/><path d="M66 20l22 19-22 19z" fill="#f4f4f4"/>',
+    "slight-right": '<path d="M42 92V62c0-9 3-15 9-21l15-15" fill="none" stroke="#f4f4f4" stroke-width="10"/><path d="M84 12l-4 32-28-28z" fill="#f4f4f4"/>',
+    "sharp-right": '<path d="M36 92V34c0-12 12-16 20-6l14 18" fill="none" stroke="#f4f4f4" stroke-width="10"/><path d="M84 66l-30-2 22-24z" fill="#f4f4f4"/>',
+    uturn: '<path d="M66 92V42c0-14-9-22-22-22S22 28 22 42v16" fill="none" stroke="#f4f4f4" stroke-width="10"/><path d="M4 54h36L22 80z" fill="#f4f4f4"/>',
+    roundabout: '<circle cx="50" cy="44" r="16" fill="none" stroke="#f4f4f4" stroke-width="8"/><path d="M50 92V60" fill="none" stroke="#f4f4f4" stroke-width="10"/><path d="M62 32l12-12" fill="none" stroke="#f4f4f4" stroke-width="10"/><path d="M86 8l-4 26-22-22z" fill="#f4f4f4"/>',
+    arrive: '<path d="M50 92C36 70 26 58 26 44a24 24 0 0 1 48 0c0 14-10 26-24 48z" fill="#f4f4f4"/><circle cx="50" cy="44" r="9" fill="#000"/>'
+  };
+  function turnSvg(t) {
+    var left = /left/.test(t), k = t.replace("left", "right");
+    var g = TURNS[k] || TURNS.straight;
+    return left ? '<g transform="translate(100 0) scale(-1 1)">' + g + "</g>" : g;
+  }
+  function mmss(ms) { if (!(ms >= 0)) return ""; var s = Math.floor(ms / 1000); return Math.floor(s / 60) + ":" + pad2(s % 60); }
+  var PLAY = '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z" fill="#f4f4f4"/></svg>', PAUSE = '<svg viewBox="0 0 24 24"><path d="M7 5h3v14H7zM14 5h3v14h-3z" fill="#f4f4f4"/></svg>';
+  function renderDisPages() {
+    var pages = disPages(), page = disChoose(pages), el = $("dis");
+    if (page !== dis.shown) {
+      ["car", "nav", "media"].forEach(function (p) { $("pg-" + p).hidden = p !== page; });
+      dis.shown = page;
+    }
+    el.className = "dis" + (pages.length > 1 ? " multi" : "");
+    var dots = pages.length > 1 ? pages.map(function (p) { return "<i" + (p === page ? ' class="on"' : "") + "></i>"; }).join("") : "";
+    if ($("dis-dots").innerHTML !== dots) $("dis-dots").innerHTML = dots;
+    if (page === "nav" && dis.nav) {
+      var n = dis.nav;
+      $("n-app").textContent = n.app || "";
+      var svg = turnSvg(n.turn || "straight");
+      if ($("n-arrow").getAttribute("data-t") !== n.turn) { $("n-arrow").innerHTML = svg; $("n-arrow").setAttribute("data-t", n.turn); }
+      $("n-dist").textContent = n.dist || "";
+      $("n-instr").textContent = n.instruction || "";
+      $("n-eta").innerHTML = n.eta ? "ETA <b>" + esc(n.eta) + "</b>" : "";
+      $("n-remain").textContent = (n.remain || "").split(" · ").pop();
+    }
+    if (page === "media" && dis.media) {
+      var m = dis.media;
+      $("p-app").textContent = m.app || "";
+      $("p-title").textContent = m.title;
+      $("p-artist").textContent = m.artist || "";
+      if (m.art !== dis.artKey) {
+        dis.artKey = m.art;
+        var a = typeof B.mediaArt === "function" ? B.mediaArt() : "";
+        $("p-art").src = a || ""; $("p-art").style.display = a ? "" : "none"; $("p-noart").style.display = a ? "none" : "";
+      }
+      var tg = m.playing ? PAUSE : PLAY;
+      if ($("p-toggle").getAttribute("data-p") !== String(m.playing)) { $("p-toggle").innerHTML = tg; $("p-toggle").setAttribute("data-p", String(m.playing)); }
+      var known = m.dur > 0 && m.pos >= 0;
+      $("p-prog").style.width = known ? Math.min(100, 100 * m.pos / m.dur) + "%" : "0";
+      $("p-pos").textContent = known ? mmss(m.pos) : "";
+      $("p-dur").textContent = known ? mmss(m.dur) : "";
+    }
+  }
+  $("dis").onclick = function (e) {
+    var mc = e.target.closest ? e.target.closest("[data-mc]") : null;
+    if (mc) { e.stopPropagation(); if (B.mediaControl) B.mediaControl(mc.getAttribute("data-mc")); return; }
+    var pages = disPages();
+    if (pages.length < 2) { go("awd"); return; }
+    var i = pages.indexOf(dis.shown);
+    if (dis.shown === "nav" && dis.nav) dis.navDone = dis.nav.instruction; // tapped away: leave this turn alone
+    dis.navAuto = false; dis.popUntil = 0;
+    dis.user = pages[(i + 1) % pages.length];
+    renderDisPages();
+  };
 
   // OpenHaldex never answers POST /api/mode, so the only sign a tap worked is the mode it reports next.
   var modePending = null;
@@ -956,7 +1070,8 @@
     overlay: ["Floating S1 button", "display over other apps, to come back from CarPlay"],
     notif: ["Notifications", "shows S1 Dash staying connected in the background, with Disconnect"],
     battery: ["Battery: not restricted", "otherwise Android may stop S1 Dash behind CarPlay"],
-    bluetooth: ["Bluetooth (nearby devices)", "to reach the ECU dongle"]
+    bluetooth: ["Bluetooth (nearby devices)", "to reach the ECU dongle"],
+    listener: ["Notification access", "the song and the next turn on the centre display"]
   };
   function permState() { try { return JSON.parse(B.permState()); } catch (e) { return {}; } }
   function missingPerms() { var st = permState(); return Object.keys(PERMS).filter(function (k) { return st[k] === false; }); }
@@ -1018,6 +1133,13 @@
     h += DIAL_SLOTS.map(function (d) { return '<div class="row">' + d[1] + '<span class="val">' + DIAL_METRICS[dialKey(d[0])].name + '</span><span class="btn" data-dslot="' + d[0] + '">Choose…</span></div>'; }).join("") +
       CENTRE_SLOTS.map(function (d, i) { return '<div class="row">' + d[1] + '<span class="val">' + CENTRE[centreKey(i)][1] + '</span><span class="btn" data-cslot="' + i + '">Choose…</span></div>'; }).join("") +
       '<div class="row" id="dials-reset">Dials and centre lines back to default<span class="val"></span><span class="btn">Reset</span></div>';
+    if (typeof B.nowPlaying === "function") {
+      h += '<div class="row head">Centre display pages</div>' +
+        toggle("disNav", "Navigation", "the next turn from Google Maps, Waze, OsmAnd…; takes the display 1 km before a turn") +
+        toggle("disMedia", "Now playing", "song, cover and controls; tap the display to change page") +
+        toggle("disMediaPop", "Show each new song for a few seconds") +
+        (typeof B.mediaSources === "function" ? '<div class="row" id="media-src">What S1 Dash can see<span class="val">players and navigation apps, e.g. to check CarPlay</span><span class="chev">›</span></div>' : "");
+    }
     h += '<div class="row head">Units</div>' +
       unitRow("unitPressure", "Pressure", [["bar", "bar"], ["psi", "psi"], ["kPa", "kPa"]]) +
       unitRow("unitTemp", "Temperature", [["C", "°C"], ["F", "°F"]]) +
@@ -1078,6 +1200,7 @@
     if ($("br-pass")) $("br-pass").onchange = function () { B.setSetting("bridgePassword", this.value.trim()); };
     if ($("pick-cp")) $("pick-cp").onclick = pickApp;
     if ($("conn-log")) $("conn-log").onclick = showConnLog;
+    if ($("media-src")) $("media-src").onclick = showMediaSources;
     $("key-tester").onclick = openKeyTester;
     var dsl = document.querySelectorAll("#set-list [data-dslot]");
     for (var di = 0; di < dsl.length; di++) dsl[di].onclick = function (e) { e.stopPropagation(); pickDial(this.getAttribute("data-dslot")); };
@@ -1120,6 +1243,16 @@
     };
     var ver = B.version();
     $("ver").textContent = /^\d/.test(ver) ? "v" + ver : ver;
+  }
+
+  // Which players and navigation notifications S1 Dash can see: answers whether a head unit's CarPlay app shares the song or route.
+  function showMediaSources() {
+    var o = parseOr(B.mediaSources) || {};
+    if (!o.allowed) { openModal("Notification access is off", "Android shows S1 Dash the players and the navigation apps' turns only with notification access.", "", "Allow…", function () { B.askPerm("listener"); }); return; }
+    function row(a, b, c) { return '<div class="row" style="font-size:17px">' + esc(a) + '<span class="sub">' + esc(b) + '</span><span class="val">' + esc(c) + "</span></div>"; }
+    var h = '<div class="row head">Players</div>' + ((o.players || []).length ? o.players.map(function (p) { return row(p.app, (p.title ? p.title + (p.artist ? " · " + p.artist : "") : "no song info") + " (" + p.pkg + ")", p.state); }).join("") : '<div class="row dim">None</div>') +
+      '<div class="row head">Ongoing notifications</div>' + ((o.notifications || []).length ? o.notifications.map(function (n) { return row(n.app, (n.title || "") + (n.text ? " · " + n.text : "") + " (" + n.pkg + (n.category ? ", " + n.category : "") + ")", n.nav ? "route" : ""); }).join("") : '<div class="row dim">None</div>');
+    openModal("What S1 Dash can see", "Play a song and start a route (on the phone through CarPlay too), then open this. Whatever is listed here can go on the centre display. Nothing leaves this device.", h, null, null);
   }
 
   function pickDevice() {
@@ -1252,7 +1385,7 @@
   // Touch keeps working; the highlight shows only after a key press.
   var kfocus = null, keyLog = [], keyTester = false, nativeKeys = false;
   var MAIN_SCREENS = ["perf", "awd", "engine", "sport"];
-  var FOCUSABLE = '.row[data-go], .row[data-set], .row[data-mode], .row[data-pkg], .row[data-mac], .row[id], .btn, .sk, .cp, [data-go], #m-ok, #m-cancel, #dialL, .tick';
+  var FOCUSABLE = '.row[data-go], .row[data-set], .row[data-mode], .row[data-pkg], .row[data-mac], .row[id], .btn, .sk, .cp, [data-go], #m-ok, #m-cancel, #dialL, #dis, .dis .pg:not([hidden]) [data-mc], .tick';
   function modalOpen() { return $("modal").className.indexOf("on") >= 0; }
   function focusables() {
     var root = modalOpen() ? $("modal") : $(current);

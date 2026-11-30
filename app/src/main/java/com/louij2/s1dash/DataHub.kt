@@ -70,6 +70,9 @@ object DataHub {
         "cen2" to "atm",
         "cen3" to "hxVolts",
         "cen4" to "clutchLoad",
+        "disNav" to "1",              // centre display: navigation page from a nav app's turn notification
+        "disMedia" to "1",            // centre display: media page for the player that's playing
+        "disMediaPop" to "1",         // show the media page for a few seconds when the track changes
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
         "demo" to "0",
         "uiScale" to "100",           // percent of the largest size that fits the screen

@@ -242,6 +242,11 @@ class MainActivity : Activity() {
             probe = p
             return p.start()
         }
+        @JavascriptInterface fun nowPlaying(): String = MediaNav.nowPlaying(this@MainActivity)
+        @JavascriptInterface fun mediaArt(): String = MediaNav.art
+        @JavascriptInterface fun navInfo(): String = MediaNav.navInfo()
+        @JavascriptInterface fun mediaControl(cmd: String) = runOnUiThread { MediaNav.control(cmd) }
+        @JavascriptInterface fun mediaSources(): String = MediaNav.sources(this@MainActivity)
         @JavascriptInterface fun permState(): String = Perms.state(this@MainActivity)
         @JavascriptInterface fun askPerm(which: String) = runOnUiThread { Perms.ask(this@MainActivity, which) }
 

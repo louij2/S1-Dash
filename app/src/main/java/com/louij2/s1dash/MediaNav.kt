@@ -1,0 +1,233 @@
+package com.louij2.s1dash
+
+import android.app.Notification
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+
+/**
+ * The song and the route for the centre display's media and navigation pages. Both come
+ * through notification access: with it, Android lists the players' media sessions (title,
+ * artist, cover, position, controls) and shows S1 Dash the navigation apps' turn notifications.
+ * Nothing leaves the device.
+ */
+object MediaNav {
+    @Volatile private var media: MediaController? = null
+    @Volatile var art: String = ""
+        private set
+    @Volatile private var artKey = ""
+    @Volatile private var nav: JSONObject? = null
+    @Volatile private var navKey: String? = null
+    private val main = Handler(Looper.getMainLooper())
+
+    fun allowed(ctx: Context): Boolean =
+        Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")?.contains(ctx.packageName) == true
+
+    fun askIntent() = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+
+    // ---------------- media ----------------
+    private val callback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) = updateArt()
+        override fun onPlaybackStateChanged(state: PlaybackState?) {}
+        override fun onSessionDestroyed() { media = null }
+    }
+
+    private var sessions: MediaSessionManager? = null
+    private var component: ComponentName? = null
+    private val sessionsChanged = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
+
+    fun start(ctx: Context) {
+        val m = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        val c = ComponentName(ctx, S1NotificationListener::class.java)
+        sessions = m
+        component = c
+        try {
+            m.addOnActiveSessionsChangedListener(sessionsChanged, c, main)
+            pick(m.getActiveSessions(c))
+        } catch (_: SecurityException) {}
+    }
+
+    fun stop() {
+        try { sessions?.removeOnActiveSessionsChangedListener(sessionsChanged) } catch (_: Exception) {}
+        media?.unregisterCallback(callback)
+        media = null
+        sessions = null
+    }
+
+    /** The player that's playing, else the one Android ranks first. S1 Dash's own key-tester session never counts. */
+    private fun pick(list: List<MediaController>?) {
+        val others = list.orEmpty().filter { !it.packageName.startsWith("com.louij2.s1dash") }
+        val best = others.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: others.firstOrNull()
+        if (best?.sessionToken == media?.sessionToken) return
+        media?.unregisterCallback(callback)
+        media = best
+        best?.registerCallback(callback, main)
+        updateArt()
+    }
+
+    /** Re-checks which player is in front; Android doesn't call back when one only starts playing. */
+    fun refresh() {
+        val m = sessions ?: return
+        val c = component ?: return
+        try { pick(m.getActiveSessions(c)) } catch (_: Exception) {}
+    }
+
+    private fun updateArt() {
+        val md = media?.metadata
+        val bmp = md?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: md?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val key = (md?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "") + "|" + (bmp?.generationId ?: 0)
+        if (key == artKey) return
+        artKey = key
+        art = bmp?.let { dataUri(it) } ?: ""
+    }
+
+    private fun dataUri(b: Bitmap): String {
+        val side = 192
+        val s = if (b.width > side || b.height > side) Bitmap.createScaledBitmap(b, side, side * b.height / maxOf(1, b.width), true) else b
+        val out = ByteArrayOutputStream()
+        s.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        return "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    /** What's playing, with the position worked out for now; "" when nothing is. */
+    fun nowPlaying(ctx: Context): String {
+        val c = media ?: return ""
+        val md = c.metadata ?: return ""
+        val title = md.getString(MediaMetadata.METADATA_KEY_TITLE) ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) ?: return ""
+        val st = c.playbackState
+        val playing = st?.state == PlaybackState.STATE_PLAYING
+        var pos = st?.position ?: -1L
+        if (playing && st != null && st.lastPositionUpdateTime > 0) pos += ((SystemClock.elapsedRealtime() - st.lastPositionUpdateTime) * st.playbackSpeed).toLong()
+        val dur = md.getLong(MediaMetadata.METADATA_KEY_DURATION)
+        return JSONObject()
+            .put("title", title)
+            .put("artist", md.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: md.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE) ?: "")
+            .put("app", label(ctx, c.packageName))
+            .put("playing", playing)
+            .put("pos", if (pos >= 0 && dur > 0) pos.coerceAtMost(dur) else -1)
+            .put("dur", if (dur > 0) dur else -1)
+            .put("art", artKey)
+            .toString()
+    }
+
+    fun control(cmd: String) {
+        val t = media?.transportControls ?: return
+        when (cmd) {
+            "toggle" -> if (media?.playbackState?.state == PlaybackState.STATE_PLAYING) t.pause() else t.play()
+            "next" -> t.skipToNext()
+            "prev" -> t.skipToPrevious()
+        }
+    }
+
+    // ---------------- navigation ----------------
+    private fun isNav(sbn: StatusBarNotification): Boolean {
+        val n = sbn.notification
+        if (sbn.packageName.startsWith("com.louij2.s1dash")) return false
+        return sbn.packageName in NavParse.APPS && (n.flags and Notification.FLAG_ONGOING_EVENT) != 0 ||
+            n.category == Notification.CATEGORY_NAVIGATION
+    }
+
+    fun posted(ctx: Context, sbn: StatusBarNotification) {
+        if (!isNav(sbn)) return
+        val e = sbn.notification.extras
+        val p = NavParse.parse(e.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
+            (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString(),
+            e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()) ?: return
+        navKey = sbn.key
+        nav = JSONObject().put("app", label(ctx, sbn.packageName)).put("dist", p.dist).put("meters", p.meters ?: -1)
+            .put("instruction", p.instruction).put("eta", p.eta).put("remain", p.remain).put("turn", p.turn)
+            .put("at", System.currentTimeMillis())
+    }
+
+    fun removed(sbn: StatusBarNotification) {
+        if (sbn.key == navKey) { nav = null; navKey = null }
+    }
+
+    fun navInfo(): String = nav?.toString() ?: ""
+
+    fun clearNav() { nav = null; navKey = null }
+
+    // ---------------- what S1 Dash can see, for the sources screen ----------------
+    /** Every player and ongoing notification, so a head unit's CarPlay app can be checked for a song or route. */
+    fun sources(ctx: Context): String {
+        val o = JSONObject().put("allowed", allowed(ctx))
+        val players = JSONArray()
+        try {
+            sessions?.getActiveSessions(component)?.forEach { c ->
+                players.put(JSONObject().put("app", label(ctx, c.packageName)).put("pkg", c.packageName)
+                    .put("title", c.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: "")
+                    .put("artist", c.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: "")
+                    .put("state", stateName(c.playbackState?.state)))
+            }
+        } catch (_: Exception) {}
+        o.put("players", players)
+        val notes = JSONArray()
+        try {
+            S1NotificationListener.instance?.activeNotifications?.filter {
+                (it.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0 && !it.packageName.startsWith("com.louij2.s1dash")
+            }?.take(20)?.forEach { sbn ->
+                val e = sbn.notification.extras
+                notes.put(JSONObject().put("app", label(ctx, sbn.packageName)).put("pkg", sbn.packageName)
+                    .put("category", sbn.notification.category ?: "")
+                    .put("title", e.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "")
+                    .put("text", e.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: "")
+                    .put("nav", isNav(sbn)))
+            }
+        } catch (_: Exception) {}
+        o.put("notifications", notes)
+        return o.toString()
+    }
+
+    private fun stateName(s: Int?) = when (s) {
+        PlaybackState.STATE_PLAYING -> "playing"; PlaybackState.STATE_PAUSED -> "paused"; PlaybackState.STATE_STOPPED -> "stopped"
+        PlaybackState.STATE_BUFFERING -> "buffering"; null -> "no state"; else -> "state $s"
+    }
+
+    private fun label(ctx: Context, pkg: String): String = try {
+        val pm = ctx.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg }
+}
+
+/** Notification access: how Android lets S1 Dash see the players and the navigation apps' turn notifications. */
+class S1NotificationListener : NotificationListenerService() {
+    override fun onListenerConnected() {
+        instance = this
+        MediaNav.start(this)
+        try { activeNotifications?.forEach { MediaNav.posted(this, it) } } catch (_: Exception) {}
+    }
+
+    override fun onListenerDisconnected() {
+        instance = null
+        MediaNav.stop()
+        MediaNav.clearNav()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        MediaNav.posted(this, sbn)
+        MediaNav.refresh() // a player that starts posts its notification: look again for the one playing
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification) = MediaNav.removed(sbn)
+
+    companion object {
+        @Volatile var instance: S1NotificationListener? = null
+    }
+}

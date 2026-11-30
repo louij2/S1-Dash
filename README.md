@@ -9,6 +9,7 @@ as OEM+.
 - **Engine data**: the same live set SimosTools logs: MAP and target, ambient, IAT, knock per cylinder,
   timing, wastegate, AFR / lambda, trims, fuel pressures, turbo speed and more.
 - **Haldex**: switch OpenHaldex modes from the screen; clutch / module temps, voltage, temperature protection.
+- **Song and route on the centre display**: like the S1's own cluster, the display between the dials gets a navigation page (next turn, distance, ETA from Google Maps, Waze, OsmAnd and other navigation apps) that takes over about 1 km before a turn, and a now-playing page (cover, title, progress, controls) that shows each new song for a few seconds. Tap the display to change page. Needs notification access once; Settings › Centre display pages › What S1 Dash can see lists the players and routes it can read.
 - **OpenHaldex backups**: the controller's settings are backed up whenever they change (the last 30 on the head unit, and a copy on a backup server if you set one). If they change a lot at once, as after a factory reset, S1 Dash warns and restores a backup in one tap. Backups are the same file as OpenHaldex's own Export Config; the BLE pairing code and Wi-Fi passwords are never in them.
 - **Fault codes**: an amber engine-light indicator (can be turned off), read and clear engine and Haldex codes.
 - **Clutch estimate** (manual gearbox): slip % and a clutch load bar, worked out from rpm, speed, gear and

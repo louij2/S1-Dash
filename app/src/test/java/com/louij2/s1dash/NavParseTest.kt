@@ -1,0 +1,58 @@
+package com.louij2.s1dash
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class NavParseTest {
+    @Test fun googleMapsStyleDistanceTitle() {
+        val n = NavParse.parse("300 m", "Turn right onto London Road", "12 min · 8.2 km · 18:42 ETA")!!
+        assertEquals("300 m", n.dist)
+        assertEquals(300, n.meters)
+        assertEquals("Turn right onto London Road", n.instruction)
+        assertEquals("18:42", n.eta)
+        assertEquals("12 min · 8.2 km", n.remain)
+        assertEquals("right", n.turn)
+    }
+
+    @Test fun milesAndYards() {
+        assertEquals(402, NavParse.parse("0.25 mi", "Keep left at the fork", null)!!.meters)
+        assertEquals("slight-left", NavParse.parse("0.25 mi", "Keep left at the fork", null)!!.turn)
+        assertEquals(91, NavParse.parse("100 yd", "Turn left", null)!!.meters)
+    }
+
+    @Test fun commaDecimalAndKm() {
+        assertEquals(1200, NavParse.parse("1,2 km", "Take the 2nd exit at the roundabout", null)!!.meters)
+        assertEquals("roundabout", NavParse.parse("1,2 km", "Take the 2nd exit at the roundabout", null)!!.turn)
+    }
+
+    @Test fun distanceLeadingTheText() {
+        val n = NavParse.parse("Waze", "200 m Turn left onto High St", "ETA 9:05 pm")!!
+        assertEquals(200, n.meters)
+        assertEquals("Turn left onto High St", n.instruction)
+        assertEquals("9:05 pm", n.eta)
+        assertEquals("left", n.turn)
+    }
+
+    @Test fun noDistanceStillGivesTheInstruction() {
+        val n = NavParse.parse("Head north on A3", "towards Guildford", null)!!
+        assertNull(n.meters)
+        assertEquals("Head north on A3 · towards Guildford", n.instruction)
+        assertEquals("straight", n.turn)
+    }
+
+    @Test fun roadNumbersArentDistances() {
+        // "A3" or "M25" mustn't read as metres.
+        assertNull(NavParse.parse("Continue on M25", "", null)!!.meters)
+    }
+
+    @Test fun arrivalAndUturn() {
+        assertEquals("arrive", NavParse.parse("50 m", "Your destination is on the right", null)!!.turn)
+        assertEquals("uturn", NavParse.parse("100 m", "Make a U-turn", null)!!.turn)
+    }
+
+    @Test fun emptyIsNothing() {
+        assertNull(NavParse.parse("", "", "18:00"))
+        assertNull(NavParse.parse(null, null, null))
+    }
+}
