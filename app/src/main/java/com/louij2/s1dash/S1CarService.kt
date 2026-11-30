@@ -23,11 +23,13 @@ class S1CarService : MediaBrowserServiceCompat() {
     private var holdingSources = false
     private var shownLive: List<CarRows.Row> = emptyList()
     private var shownModes: List<CarRows.Row> = emptyList()
+    private var shownEngine: List<CarRows.Row> = emptyList()
 
     private val refresh = object : Runnable {
         override fun run() {
             if (liveRows() != shownLive) notifyChildrenChanged(LIVE)
             if (modeRows() != shownModes) notifyChildrenChanged(MODES)
+            if (engineRows() != shownEngine) notifyChildrenChanged(ENGINE)
             handler.postDelayed(this, REFRESH_MS)
         }
     }
@@ -61,7 +63,12 @@ class S1CarService : MediaBrowserServiceCompat() {
             .setErrorMessage(PlaybackStateCompat.ERROR_CODE_APP_ERROR, message).build())
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot? =
-        if (clientPackageName == ANDROID_AUTO || clientPackageName == packageName) BrowserRoot(ROOT, null) else null
+        if (clientPackageName == ANDROID_AUTO || clientPackageName == packageName) BrowserRoot(ROOT, Bundle().apply {
+            // Tiles for readings and modes unless a tab says otherwise; tabs stay tabs.
+            putBoolean(STYLE_SUPPORTED, true)
+            putInt(STYLE_BROWSABLE, STYLE_LIST)
+            putInt(STYLE_PLAYABLE, STYLE_GRID)
+        }) else null
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaItem>>) {
         if (!holdingSources) {
@@ -70,21 +77,31 @@ class S1CarService : MediaBrowserServiceCompat() {
             handler.postDelayed(refresh, REFRESH_MS)
         }
         result.sendResult(when (parentId) {
-            ROOT -> arrayListOf(folder(LIVE, "Live"), folder(MODES, "All-wheel drive"))
+            ROOT -> arrayListOf(folder(LIVE, "Dash", STYLE_GRID), folder(ENGINE, "Engine", STYLE_LIST), folder(MODES, "All-wheel drive", STYLE_GRID))
             LIVE -> liveRows().also { shownLive = it }.mapTo(ArrayList()) { row(it) }
+            ENGINE -> engineRows().also { shownEngine = it }.mapTo(ArrayList()) { row(it) }
             MODES -> modeRows().also { shownModes = it }.mapTo(ArrayList()) { row(it) }
             else -> arrayListOf()
         })
     }
 
-    private fun liveRows() = CarRows.live({ DataHub.get(it) }, DataHub.status["ecu"])
+    private fun units() = CarRows.Units(DataHub.setting("unitPressure"), DataHub.setting("unitTemp"), DataHub.setting("unitSpeed"))
+    private fun liveRows() = CarRows.live({ DataHub.get(it) }, DataHub.status["ecu"], DataHub.status["oh"], units(),
+        DataHub.setting("boostTarget").toDoubleOrNull() ?: 1.8)
+    private fun engineRows() = CarRows.engine({ DataHub.get(it) }, units())
     private fun modeRows() = CarRows.modes(DataHub.get("hxMode")?.toInt(), DataHub.status["oh"])
 
-    private fun folder(id: String, title: String) =
-        MediaItem(MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title).build(), MediaItem.FLAG_BROWSABLE)
+    private fun folder(id: String, title: String, style: Int) = MediaItem(MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title)
+        .setExtras(Bundle().apply { putInt(STYLE_PLAYABLE, style) }).build(), MediaItem.FLAG_BROWSABLE)
 
-    private fun row(r: CarRows.Row) =
-        MediaItem(MediaDescriptionCompat.Builder().setMediaId(r.id).setTitle(r.title).setSubtitle(r.subtitle).build(), MediaItem.FLAG_PLAYABLE)
+    /** A reading or mode with a dial picture is a tile; warnings and connection lines are full-width rows. */
+    private fun row(r: CarRows.Row): MediaItem {
+        val extras = Bundle()
+        if (r.group.isNotEmpty()) extras.putString(STYLE_GROUP, r.group)
+        val d = MediaDescriptionCompat.Builder().setMediaId(r.id).setTitle(r.title).setSubtitle(r.subtitle)
+        if (r.tile != null) d.setIconUri(CarTileProvider.uri(r.tile)) else extras.putInt(STYLE_SINGLE, STYLE_LIST)
+        return MediaItem(d.setExtras(extras).build(), MediaItem.FLAG_PLAYABLE)
+    }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
@@ -97,6 +114,15 @@ class S1CarService : MediaBrowserServiceCompat() {
         const val ROOT = "root"
         const val LIVE = "live"
         const val MODES = "modes"
+        const val ENGINE = "engine"
+        // Android Auto's content-style hints (androidx.media MediaConstants).
+        const val STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED"
+        const val STYLE_BROWSABLE = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
+        const val STYLE_PLAYABLE = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
+        const val STYLE_SINGLE = "android.media.browse.CONTENT_STYLE_SINGLE_ITEM_HINT"
+        const val STYLE_GROUP = "android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT"
+        const val STYLE_LIST = 1
+        const val STYLE_GRID = 2
         const val OWNER = "android-auto"
         const val REFRESH_MS = 2000L
         const val ANDROID_AUTO = "com.google.android.projection.gearhead"
