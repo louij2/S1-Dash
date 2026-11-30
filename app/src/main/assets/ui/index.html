@@ -8,6 +8,7 @@
 </head>
 <body>
 <div id="stage">
+  <div id="intro" hidden><div class="car" id="intro-car"></div><div class="mark" id="intro-badge"></div></div>
 
   <!-- Car menu -->
   <section class="screen" id="menu">
@@ -25,6 +26,9 @@
       <div class="row" data-go="settings">Settings<span class="chev" style="margin-left:auto">›</span></div>
       <div class="row" id="open-simos">Open SimosTools<span class="val">frees the dongle</span><span class="chev">↗</span></div>
     </div>
+    <!-- Your car, like the MMI's main menu: your paint, with brake lights and hazards live -->
+    <div class="mycar" id="menu-car" data-go="awd"><div class="pic" id="menu-carpic"></div>
+      <div class="chips"><span id="mc-mode"></span><span id="mc-bat"></span><span id="mc-oil"></span></div></div>
     <div class="sk bl" data-go="perf">Performance</div>
   </section>
 

@@ -9,7 +9,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", carPaint: "misano", carRoof: "body", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -38,7 +38,7 @@
           fpDiSp: 150 + pull * 205, fpMpiSp: 5, lpfpDuty: 30 + pull * 45, boostDev: -pull * 0.04, lambdaDev: -pull * 0.01, fpDiDev: -pull * 5, fpMpiDev: -0.2, pedal: pull * 100, battery: 14.2, ecuSpeed: 60 + pull * 40, gear: 3, misfires: 0, turbo: 40 + pull * 120,
           torque: 60 + pull * 310, clutchSlip: demoSlip ? 8 : 0, clutchLoad: demoSlip ? 94 : 22, clutchWarn: demoSlip ? 1 : 0,
           hxMode: 2, hxLock: 30 + pull * 60, hxLockTarget: 30 + pull * 65, hxClutchTemp: Math.min(70, 30 + t * 0.15 + pull * 6),
-          hxModuleTemp: 24, hxFinTemp: 22, hxVolts: 13.9, bmVolts: /[?&]bathigh/.test(location.search) ? 15.32 : 14.28 - pull * 0.12, bmTemp: 21, bmSoc: 100, bmCharging: 1, hxTempProt: 0, dtcEcu: 2, dtcHaldex: 0,
+          hxModuleTemp: 24, hxFinTemp: 22, hxVolts: 13.9, hxBrake: /[?&]brake/.test(location.search) ? 1 : 0, hxHazard: /[?&]haz/.test(location.search) ? 1 : 0, hxHandbrake: 0, bmVolts: /[?&]bathigh/.test(location.search) ? 15.32 : 14.28 - pull * 0.12, bmTemp: 21, bmSoc: 100, bmCharging: 1, hxTempProt: 0, dtcEcu: 2, dtcHaldex: 0,
           gLat: Math.sin(t * 0.31) * 0.95, gLon: -pull * 0.45 + Math.max(0, -Math.sin(t * 0.5 + 0.6)) * 0.8 };
         return JSON.stringify({ v: v, s: { oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
           bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, t: Date.now() });
@@ -661,6 +661,7 @@
     var pk = snap.peak > 0.05 ? P(snap.peak) : null;
     targets.L.pk = dialKey("dialL") === "boost" ? pk : null;
     targets.R.pk = dialKey("dialR") === "boost" ? pk : null;
+    sweepTargets();
     var ovp = overrides();
     $("d-mode").textContent = ovp.forced >= 0 ? MODES[ovp.forced] : v.hxMode !== undefined ? MODES[v.hxMode] || "--" : "--";
     $("d-lock").textContent = ovp.forced >= 0 ? "forced · " + ovp.by : "lock " + num(v.hxLock, 0) + " %";
@@ -879,6 +880,101 @@
     h += '<div class="row dim">History<span class="val">' + (o.records ? o.records + " readings" + (o.lastRead ? ", read " + ago(now - o.lastRead) : "") : "none yet") + "</span></div>";
     $("bat-list").innerHTML = h;
     renderBatteryNow();
+  }
+
+  // ---------- your car: paint, start-up, needle sweep, live lights ----------
+  // Ideas from MMI customising (your car in your paint at start-up and in the main menu, a car that
+  // shows brake lights and indicators), drawn here from scratch for the S1 rather than the MMI.
+  var PAINTS = [["misano", "Misano Red", "#b3121c"], ["sepang", "Sepang Blue", "#203f8c"], ["daytona", "Daytona Grey", "#56595d"],
+    ["nardo", "Nardo Grey", "#8b8e90"], ["glacier", "Glacier White", "#eceeef"], ["ibis", "Ibis White", "#f3f2ee"],
+    ["mythos", "Mythos Black", "#141517"], ["phantom", "Phantom Black", "#1b1b1e"], ["vegas", "Vegas Yellow", "#e6c21b"]];
+  var ROOFS = [["body", "Same as body", null], ["black", "Black", "#141517"], ["silver", "Ice Silver", "#c8cbcd"], ["grey", "Daytona Grey", "#56595d"], ["white", "White", "#eceeef"]];
+  function pick(list, k) { for (var i = 0; i < list.length; i++) if (list[i][0] === k) return list[i]; return list[0]; }
+  function shade(hex, f) { // f > 0 lighter, < 0 darker
+    var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (x) { return Math.round(f > 0 ? x + (255 - x) * f : x * (1 + f)); });
+    return "#" + c.map(function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
+  }
+  var carN = 0;
+  /**
+   * Side view of an S1: a short, tall three-door hatch (3.98 m long, 2.47 m wheelbase, 1.42 m high),
+   * with the A1 family's contrast roof arch from the A-pillar over the roof to the C-pillar. Front left.
+   */
+  function carSide(sheen) {
+    var id = "c" + (carN++), paint = pick(PAINTS, settings.carPaint)[2], roofC = pick(ROOFS, settings.carRoof)[2];
+    var body = "M26 128C21 122 20 112 24 104C26 98 30 94 40 90L120 74L176 30C182 26 188 25 196 25L300 24C318 24 330 30 338 40L356 62C366 68 372 74 373 86L374 118C374 124 372 128 368 128L348 128A33 33 0 0 0 282 128L133 128A33 33 0 0 0 67 128Z";
+    function wheel(x) {
+      var sp = "";
+      for (var i = 0; i < 5; i++) { var a = (i * 72 - 90) * Math.PI / 180; sp += '<line x1="' + x + '" y1="117" x2="' + (x + 17 * Math.cos(a)).toFixed(1) + '" y2="' + (117 + 17 * Math.sin(a)).toFixed(1) + '" stroke="#7c8084" stroke-width="4.5" stroke-linecap="round"/>'; }
+      return '<circle cx="' + x + '" cy="117" r="27" fill="#141516"/><circle cx="' + x + '" cy="117" r="20" fill="url(#rim' + id + ')"/>' + sp +
+        '<path d="M' + (x - 10) + ' 104a14 14 0 0 1 20 0" stroke="#1d1e20" stroke-width="5" fill="none"/><circle cx="' + x + '" cy="117" r="4.5" fill="#2a2c2f"/>';
+    }
+    return '<svg viewBox="0 0 400 150" width="400" height="150" class="car-live" xmlns="http://www.w3.org/2000/svg"><defs>' +
+      '<linearGradient id="p' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(paint, 0.3) + '"/><stop offset=".5" stop-color="' + paint + '"/><stop offset="1" stop-color="' + shade(paint, -0.5) + '"/></linearGradient>' +
+      '<linearGradient id="g' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454a51"/><stop offset="1" stop-color="#0d0e10"/></linearGradient>' +
+      '<radialGradient id="rim' + id + '" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#dfe2e4"/><stop offset="1" stop-color="#7d8186"/></radialGradient>' +
+      '<linearGradient id="s' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
+      '<clipPath id="k' + id + '"><path d="' + body + '"/></clipPath></defs>' +
+      '<ellipse cx="200" cy="143" rx="178" ry="5" fill="#000" opacity=".6"/>' +
+      '<path d="' + body + '" fill="url(#p' + id + ')"/>' +
+      // glass: the side window line rises towards the back
+      '<path d="M134 74L178 37C182 34 186 33 192 33L292 33C306 33 318 37 326 44L338 60C339 63 337 65 334 65L140 76C134 77 131 76 134 74Z" fill="url(#g' + id + ')"/>' +
+      '<rect x="234" y="33" width="5" height="38" fill="#0d0e10"/>' +
+      // the roof arch: A-pillar, roof and C-pillar in the contrast colour (or the paint, a shade darker)
+      '<path d="M120 76L176 30C182 26 188 25 196 25L300 24C318 24 330 30 338 40L357 64L347 66L330 45C322 36 310 32 296 32L192 32C186 32 182 34 178 37L132 76Z" fill="' + (roofC || shade(paint, -0.12)) + '"/>' +
+      '<path d="M42 96L366 80" stroke="' + shade(paint, -0.4) + '" stroke-width="1.6" fill="none" opacity=".8"/>' +
+      '<path d="M133 119L282 119L282 128L133 128Z" fill="#121315" opacity=".9"/>' +
+      '<path d="M136 72l17 -6l2 9l-17 2z" fill="' + (roofC || shade(paint, -0.15)) + '"/>' +
+      '<rect x="262" y="84" width="13" height="3" rx="1.5" fill="' + shade(paint, -0.35) + '"/>' +
+      '<path d="M24 104L33 101L33 124L27 126Z" fill="#111214"/>' +
+      '<path d="M30 95L74 88L72 97L34 102Z" fill="#dfe3e6"/><path d="M33 98L70 92" stroke="#9fd0ff" stroke-width="1.2" opacity=".8"/>' +
+      '<rect class="ind" x="66" y="90" width="6" height="4" rx="1" fill="transparent"/>' +
+      '<path class="tl" d="M352 68L372 76L372 88L350 81Z" fill="#6d0a12"/>' +
+      '<rect class="ind" x="358" y="74" width="7" height="4" rx="1" fill="transparent"/>' +
+      '<rect x="352" y="125" width="14" height="4" rx="2" fill="#3a3c3f"/>' +
+      wheel(100) + wheel(315) +
+      (sheen ? '<g clip-path="url(#k' + id + ')"><rect class="sheen" x="0" y="0" width="140" height="150" fill="url(#s' + id + ')"/></g>' : "") +
+      '<text class="park" x="200" y="16" text-anchor="middle" fill="#ff4a4a" font-size="15" font-weight="600">(P)</text>' +
+      "</svg>";
+  }
+  function badgeSvg() { return '<svg viewBox="-12 -3 112 42" width="112" height="42">' + s1Badge(0, 0, 1) + "</svg>"; }
+  // Live: brake lights, hazards, handbrake (OpenHaldex), on every car picture.
+  function renderLiveCars() {
+    var v = snap.v, cls = "car-live" + (v.hxBrake === 1 ? " brake" : "") + (v.hxHazard === 1 ? " haz" : "") + (v.hxHandbrake === 1 ? " hand" : "");
+    var els = document.querySelectorAll(".car-live");
+    for (var i = 0; i < els.length; i++) if (els[i].getAttribute("class") !== cls) els[i].setAttribute("class", cls);
+  }
+  function buildCars() {
+    $("menu-carpic").innerHTML = carSide(false);
+    // The centre display's top view gets tail lights and indicator corners.
+    var top = document.querySelector("#pg-car svg");
+    if (top && !top.querySelector(".tl")) {
+      top.setAttribute("class", "car-live");
+      top.insertAdjacentHTML("beforeend", '<rect class="tl" x="20" y="82" width="9" height="3" rx="1" fill="#5a0a10"/><rect class="tl" x="41" y="82" width="9" height="3" rx="1" fill="#5a0a10"/>' +
+        '<rect class="ind" x="17" y="6" width="5" height="3" fill="transparent"/><rect class="ind" x="48" y="6" width="5" height="3" fill="transparent"/>' +
+        '<rect class="ind" x="17" y="83" width="5" height="3" fill="transparent"/><rect class="ind" x="48" y="83" width="5" height="3" fill="transparent"/>');
+    }
+  }
+  // Start-up: your car slides in with a light sweep and the S1 badge, then the needles sweep, like the cluster at ignition.
+  var sweepAt = 0, SWEEP_MS = 1900;
+  function startup() {
+    var demoShot = /[?&]still/.test(location.search);
+    if (settings.startupAnim === "1" && !demoShot) {
+      $("intro-car").innerHTML = carSide(true);
+      $("intro-badge").innerHTML = badgeSvg();
+      $("intro").hidden = false;
+      setTimeout(function () { $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }, 3150);
+      $("intro").onclick = function () { $("intro").hidden = true; };
+    } else if (settings.needleSweep === "1" && !demoShot) sweepAt = Date.now();
+  }
+  /** During the sweep the needles aim at the top of the scale, then back to the stop, then the readings. */
+  function sweepTargets() {
+    if (!sweepAt) return false;
+    var t = Date.now() - sweepAt;
+    if (t > SWEEP_MS) { sweepAt = 0; return false; }
+    var x = t < SWEEP_MS * 0.45 ? 1e9 : -1e9;
+    targets.L.m = targets.L.s = targets.R.m = targets.R.s = x;
+    targets.L.pk = targets.R.pk = null;
+    return true;
   }
 
   // ---------- OpenHaldex config backups ----------
@@ -1188,6 +1284,11 @@
       return '<div class="row" data-set="' + key + '" data-val="' + (on ? "0" : "1") + '"><span class="box' + (on ? " on" : "") + '"></span>' + label + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>";
     }
     h += '<div class="row head">Display theme</div>' + radio("theme", "s1", "S1 cluster", "silver") + radio("theme", "quattro", "A1 quattro", "red / black") + radio("theme", "mmi", "MMI black");
+    h += '<div class="row head">Your car</div>' +
+      '<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>' +
+      unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; })) +
+      toggle("startupAnim", "Start-up animation", "your S1 and the badge when S1 Dash starts") +
+      toggle("needleSweep", "Needle sweep", "the dials sweep to the top and back at start, like the cluster");
     h += '<div class="row head">Screen size</div>' + radio("uiScale", "100", "Auto fit", "largest that fits this screen") +
       radio("uiScale", "90", "90 %") + radio("uiScale", "80", "80 %", "more data on bigger screens") + radio("uiScale", "70", "70 %");
     h += '<div class="row head">Dials</div>' + toggle("dtcIndicator", "Fault code indicator", "amber engine light in the header") +
@@ -1269,6 +1370,7 @@
     if ($("br-pass")) $("br-pass").onchange = function () { B.setSetting("bridgePassword", this.value.trim()); };
     if ($("pick-cp")) $("pick-cp").onclick = pickApp;
     if ($("conn-log")) $("conn-log").onclick = showConnLog;
+    if ($("pick-paint")) $("pick-paint").onclick = function (e) { e.stopPropagation(); pickPaint(); };
     if ($("media-src")) $("media-src").onclick = showMediaSources;
     $("key-tester").onclick = openKeyTester;
     var dsl = document.querySelectorAll("#set-list [data-dslot]");
@@ -1299,7 +1401,7 @@
     for (var ui = 0; ui < ub.length; ui++) ub[ui].onclick = function (e) {
       e.stopPropagation();
       var k = this.getAttribute("data-unit"), val = this.getAttribute("data-uval");
-      B.setSetting(k, val); settings[k] = val; buildDials(); renderSettings();
+      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof") buildCars(); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
@@ -1323,6 +1425,18 @@
     var h = '<div class="row head">Players</div>' + ((o.players || []).length ? o.players.map(function (p) { return row(p.app, (p.title ? p.title + (p.artist ? " · " + p.artist : "") : "no song info") + " (" + p.pkg + ")", p.state); }).join("") : '<div class="row dim">None</div>') +
       '<div class="row head">Ongoing notifications</div>' + ((o.notifications || []).length ? o.notifications.map(function (n) { return row(n.app, (n.title || "") + (n.text ? " · " + n.text : "") + " (" + n.pkg + (n.category ? ", " + n.category : "") + ")", n.nav ? "route" : ""); }).join("") : '<div class="row dim">None</div>');
     openModal("What S1 Dash can see", "Play a song and start a route (on the phone through CarPlay too), then open this. Whatever is listed here can go on the centre display. Nothing leaves this device.", h, null, null);
+  }
+
+  function pickPaint() {
+    var h = PAINTS.map(function (p) {
+      return '<div class="row" data-paint="' + p[0] + '"><span style="display:inline-block;width:26px;height:26px;border-radius:13px;margin-right:14px;border:1px solid #777;background:' + p[2] + '"></span>' + p[1] +
+        (p[0] === settings.carPaint ? '<span class="val">chosen</span>' : "") + "</div>";
+    }).join("");
+    openModal("Paint", "Your S1's colour, for the start-up and the menu.", h, null, null);
+    var rows = document.querySelectorAll("#m-list [data-paint]");
+    for (var i = 0; i < rows.length; i++) rows[i].onclick = function () {
+      var k = this.getAttribute("data-paint"); B.setSetting("carPaint", k); settings.carPaint = k; closeModal(); buildCars(); renderSettings();
+    };
   }
 
   function pickDevice() {
@@ -1393,6 +1507,7 @@
   function renderScreens() {
     ticks++;
     renderCommon();
+    renderLiveCars();
     promptCfg();
     if (current === "perf") renderPerf();
     else if (current === "awd") renderAwd();
@@ -1405,6 +1520,10 @@
       $("m-log").textContent = snap.logging ? "recording" : "";
       $("m-tune").textContent = snap.s.ecu === "paused for flash" ? "flashing" : "";
       $("m-bat").textContent = snap.v.bmVolts !== undefined ? snap.v.bmVolts.toFixed(2) + " V" : "";
+      $("mc-mode").textContent = snap.v.hxMode !== undefined ? MODES[snap.v.hxMode] || "" : "";
+      var bv = snap.v.bmVolts !== undefined ? snap.v.bmVolts : snap.v.battery;
+      $("mc-bat").textContent = bv !== undefined ? bv.toFixed(1) + " V" : "";
+      $("mc-oil").textContent = snap.v.oil !== undefined ? "oil " + fmt("°C", snap.v.oil, 0) : "";
       $("m-carplay").style.display = canSwitch() ? "" : "none";
       $("m-cpname").textContent = settings.carplayName || "choose the app";
     } else if (current === "faults") {
@@ -1442,6 +1561,8 @@
   buildDials();
   buildSport();
   buildModes();
+  buildCars();
+  startup();
   buildTiles("eng-tiles", ENGINE_KEYS);
   buildTiles("perf-tiles", PERF_KEYS);
   layout();

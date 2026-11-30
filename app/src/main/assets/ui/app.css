@@ -256,3 +256,29 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .bat-chart .ref { stroke: var(--amber); stroke-width: 1; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 .bat-chart .lbl { fill: var(--text-dim); font-size: 13px; }
 
+/* Your car: menu picture, start-up, live lights */
+#menu .list { right: 372px; }
+.mycar { position: absolute; right: 22px; top: 86px; width: 336px; cursor: pointer; }
+.mycar .pic svg { width: 100%; height: auto; display: block; }
+#intro .car svg { height: auto; }
+.mycar .chips { display: flex; justify-content: center; gap: 18px; margin-top: 6px; font-size: 17px; color: var(--text-dim); white-space: nowrap; }
+.mycar .chips span:empty { display: none; }
+.car-live .tl { transition: fill .08s; }
+.car-live.brake .tl { fill: #ff2236; filter: drop-shadow(0 0 3px #ff2236); }
+.car-live.haz .ind { animation: s1blink 1s steps(1) infinite; }
+.car-live .park { display: none; }
+.car-live.hand .park { display: inline; }
+@keyframes s1blink { 0% { fill: #ffa416; } 50% { fill: transparent; } }
+#intro { position: absolute; inset: 0; z-index: 50; background: radial-gradient(ellipse at 50% 60%, #1a1b1d, #000 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; animation: s1out .5s ease-in 2.6s forwards; }
+#intro[hidden] { display: none; }
+#intro .car { width: 72%; max-width: 640px; animation: s1in 1s cubic-bezier(.2,.7,.2,1) both; }
+#intro .car svg { width: 100%; height: auto; display: block; }
+#intro .sheen { animation: s1sheen 1.1s ease-in-out .7s both; }
+#intro .mark { margin-top: 18px; height: 40px; opacity: 0; animation: s1fade .6s ease-out 1.2s forwards; }
+#intro .mark svg { height: 40px; width: 107px; display: block; }
+@keyframes s1in { from { transform: translateX(14%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes s1sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
+@keyframes s1fade { to { opacity: 1; } }
+@keyframes s1out { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #intro, #intro * { animation-duration: .01s !important; animation-delay: 0s !important; } }
+
