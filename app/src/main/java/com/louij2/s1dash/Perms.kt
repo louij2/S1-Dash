@@ -25,7 +25,7 @@ object Perms {
             o.put("battery", (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
         }
         if (DataHub.setting("disNav") == "1" || DataHub.setting("disMedia") == "1") o.put("listener", MediaNav.allowed(ctx))
-        if (DataHub.setting("ecuAdapter") != "none" && Build.VERSION.SDK_INT >= 31) {
+        if ((DataHub.setting("ecuAdapter") != "none" || DataHub.setting("bm6Enabled") == "1") && Build.VERSION.SDK_INT >= 31) {
             o.put("bluetooth", ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
                 ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED)
         }

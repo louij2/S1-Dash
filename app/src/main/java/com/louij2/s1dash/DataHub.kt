@@ -36,6 +36,7 @@ object DataHub {
         private set
 
     private var openHaldex: OpenHaldexSource? = null
+    private var bm6: Bm6Source? = null
     private var ecu: EcuPoller? = null
     private var demo: DemoSource? = null
 
@@ -73,6 +74,8 @@ object DataHub {
         "disNav" to "1",              // centre display: navigation page from a nav app's turn notification
         "disMedia" to "1",            // centre display: media page for the player that's playing
         "disMediaPop" to "1",         // show the media page for a few seconds when the track changes
+        "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
+        "bm6Mac" to "",
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
         "demo" to "0",
         "uiScale" to "100",           // percent of the largest size that fits the screen
@@ -96,7 +99,7 @@ object DataHub {
         prefs.edit().putString(key, value).apply()
         if (key == "autoLog") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
-        if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo")) restartSources()
+        if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac")) restartSources()
     }
 
     fun put(key: String, v: Double?) {
@@ -209,12 +212,15 @@ object DataHub {
             demo = DemoSource().also { it.start() }
             status["oh"] = "demo"
             status["ecu"] = "demo"
+            status["bm6"] = "demo"
             return
         }
         if (setting("ohEnabled") == "1") {
             openHaldex = OpenHaldexSource(appContext, setting("ohHost")).also { it.start() }
         } else status["oh"] = "off"
         gSensor = GSensor(appContext).also { it.start() }
+        if (setting("bm6Enabled") == "1") bm6 = Bm6Source(appContext, setting("bm6Mac")).also { it.start() }
+        else status["bm6"] = "off"
         startEcu()
     }
 
@@ -236,6 +242,7 @@ object DataHub {
         ecu?.stop(); ecu = null
         demo?.stop(); demo = null
         gSensor?.stop(); gSensor = null
+        bm6?.stop(); bm6 = null
         ecuReleased = false
     }
 
@@ -300,6 +307,7 @@ object DataHub {
         "putSp", "lambdaSp", "torqueReq", "fpDiSp", "fpMpiSp", "lpfpDuty", "cruise", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev",
         "hxMode", "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "hxTempProt",
         "gLat", "gLon",
+        "bmVolts", "bmTemp", "bmSoc",
     )
 
     private fun logHeader() = "time_ms," + LOG_COLUMNS.joinToString(",") + "\n"

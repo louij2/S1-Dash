@@ -247,6 +247,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun navInfo(): String = MediaNav.navInfo()
         @JavascriptInterface fun mediaControl(cmd: String) = runOnUiThread { MediaNav.control(cmd) }
         @JavascriptInterface fun mediaSources(): String = MediaNav.sources(this@MainActivity)
+        @JavascriptInterface fun bmInfo(): String = Bm6Store.info()
         @JavascriptInterface fun permState(): String = Perms.state(this@MainActivity)
         @JavascriptInterface fun askPerm(which: String) = runOnUiThread { Perms.ask(this@MainActivity, which) }
 
