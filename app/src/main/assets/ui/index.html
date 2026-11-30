@@ -18,6 +18,7 @@
       <div class="row" data-go="sport">RS mode<span class="val">g-force, power</span><span class="chev">›</span></div>
       <div class="row" data-go="awd">All-wheel drive<span class="val" id="m-mode"></span><span class="chev">›</span></div>
       <div class="row" data-go="engine">Engine data<span class="chev" style="margin-left:auto">›</span></div>
+      <div class="row" data-go="battery">Battery<span class="val" id="m-bat"></span><span class="chev">›</span></div>
       <div class="row" data-go="faults">Fault memory<span class="val" id="m-dtc"></span><span class="chev">›</span></div>
       <div class="row" data-go="logger">Data logger<span class="val" id="m-log"></span><span class="chev">›</span></div>
       <div class="row" data-go="tune">ECU files<span class="val" id="m-tune"></span><span class="chev">›</span></div>
@@ -129,6 +130,15 @@
     <div class="grid"><div class="tiles" id="eng-tiles"></div></div>
     <div class="sk bl" data-back>Back</div>
     <div class="sk bm" id="eng-status"></div>
+    <div class="sk br" data-go="perf">Performance</div>
+  </section>
+
+  <!-- Battery: the BM6 monitor on the battery posts, its overnight history and the last start -->
+  <section class="screen" id="battery">
+    <div class="hdr"><div class="title"><span>Car ›</span> Battery</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
+    <div class="list" id="bat-list"></div>
+    <div class="sk bl" data-back>Back</div>
+    <div class="sk bm" id="bat-status"></div>
     <div class="sk br" data-go="perf">Performance</div>
   </section>
 
