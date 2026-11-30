@@ -58,6 +58,9 @@ final class OpenHaldexSource {
     }
 
     private var lastSettings = Date.distantPast
+    /// Off until the settings say which generation this is. On PQ cars (gens 1, 2, 4, 51) the firmware's asrOn
+    /// comes from Bremse_1's control-unit-type bit and is always false; only MQB (50, 52) has a real ASR-only bit.
+    private var asrReliable = false
     /// Switches OpenHaldex's "Enable Live Diagnostics" (the Haldex voltage and temperatures need it).
     func setLiveDiag(_ on: Bool) {
         enqueue { [weak self] in
@@ -154,6 +157,7 @@ final class OpenHaldexSource {
         // Force-mode triggers (#1049); null while OpenHaldex has no chassis CAN, so they go stale.
         for (k, key, whenTrue) in [("tcOn", "hxTcOff", false), ("asrOn", "hxAsrOff", false),
                                    ("hazardActive", "hxHazard", true), ("extButtonActive", "hxExtBtn", true)] {
+            if k == "asrOn" && !asrReliable { continue }
             if let b = o[k] as? Bool { hub.put(key, b == whenTrue ? 1 : 0) }
         }
         if let d = o["driveMode"] as? [String: Any], let f = num(d, "forcing") { hub.put("hxDriveForce", f) }
@@ -163,6 +167,8 @@ final class OpenHaldexSource {
     /// in standalone mode it turns Stock into "keep the last mode". The UI explains a tap that didn't take.
     private func readSettings(_ o: [String: Any]) {
         Hub.shared.setStatus("ohDisabled", (o["disableController"] as? Bool) == true ? "1" : "0")
+        let gen = o["haldexGeneration"] as? Int
+        asrReliable = gen == 50 || gen == 52
         Hub.shared.setStatus("ohStandalone", (o["isStandalone"] as? Bool) == true ? "1" : "0")
         // Off by default in the firmware; without it there's no Haldex voltage or temperature.
         Hub.shared.setStatus("ohLiveDiag", (o["liveDiagEnabled"] as? Bool) == true ? "1" : "0")
