@@ -76,6 +76,10 @@ object DataHub {
         "disMediaPop" to "1",         // show the media page for a few seconds when the track changes
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
+        "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
+        "carRoof" to "body",          // contrast roof colour, or "body"
+        "startupAnim" to "1",         // your car at start-up, then the needle sweep
+        "needleSweep" to "1",
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
         "demo" to "0",
         "uiScale" to "100",           // percent of the largest size that fits the screen

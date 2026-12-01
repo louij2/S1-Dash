@@ -191,6 +191,10 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
         flag("tcOn", false)
         if (asrReliable) flag("asrOn", false) // a PQ car's asrOn is always false: see OhConfig.asrFlagReliable
         flag("hazardActive", true)
+        // Brake and handbrake for the live car (brake lights): the wired input or the chassis CAN, whichever is on.
+        fun anyOn(vararg k: String): Double? = k.filter { o.has(it) && !o.isNull(it) }.takeIf { it.isNotEmpty() }?.let { ks -> if (ks.any { o.optBoolean(it) }) 1.0 else 0.0 }
+        anyOn("brakeIn", "brakeFromCAN")?.let { DataHub.put("hxBrake", it) }
+        anyOn("handbrakeIn", "handbrakeFromCAN")?.let { DataHub.put("hxHandbrake", it) }
         flag("extButtonActive", true)
         o.optJSONObject("driveMode")?.let { d -> if (!d.isNull("forcing")) DataHub.put("hxDriveForce", d.optDouble("forcing", -1.0)) }
     }
@@ -268,7 +272,7 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
         const val HOLD_MS = 10_000L
         val KEYS = listOf("hxMode", "hxLock", "hxLockTarget", "hxTempProt", "ohRpm", "ohBoost", "ohOil", "ohCoolant",
             "speed", "throttle", "hxVolts", "hxClutchTemp", "hxModuleTemp", "hxFinTemp", "hxClutchCurrent",
-            "hxTcOff", "hxAsrOff", "hxHazard", "hxExtBtn", "hxDriveForce", "dtcHaldex")
+            "hxTcOff", "hxAsrOff", "hxHazard", "hxExtBtn", "hxDriveForce", "dtcHaldex", "hxBrake", "hxHandbrake")
         /** /api/dashboard flag -> hub key, each 1 when the override is on. */
         val FLAG_KEYS = mapOf("tcOn" to "hxTcOff", "asrOn" to "hxAsrOff", "hazardActive" to "hxHazard", "extButtonActive" to "hxExtBtn")
     }
