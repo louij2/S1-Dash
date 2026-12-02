@@ -281,6 +281,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .carphoto .lamp { position: absolute; width: 9%; height: 0; padding-bottom: 9%; transform: translate(-50%, -50%); border-radius: 50%; opacity: 0; transition: opacity .08s;
   background: radial-gradient(circle, rgba(255,60,70,.95) 0, rgba(255,30,45,.55) 28%, rgba(255,30,45,0) 68%); }
 .car-live.brake .lamp { opacity: 1; }
+.car-live.brake .lamp.f { opacity: 0; }
 .car-live.haz .lamp { background: radial-gradient(circle, rgba(255,190,60,.95) 0, rgba(255,160,20,.55) 28%, rgba(255,160,20,0) 68%); animation: s1lamp 1s steps(1) infinite; }
 @keyframes s1lamp { 0% { opacity: 1; } 50% { opacity: 0; } }
 .carphoto .park { position: absolute; left: 0; right: 0; top: -4px; text-align: center; color: #ff4a4a; font-size: 15px; font-weight: 600; }

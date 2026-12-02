@@ -78,6 +78,7 @@ object DataHub {
         "bm6Mac" to "",
         "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
         "carRoof" to "body",          // contrast roof colour, or "body"
+        "carPicture" to "photo",      // start-up and Car menu: "photo" (built-in, in your paint), "own" photo, or "drawn"
         "carPhotoLights" to "[]",     // your photo: light spots as [[x%, y%], ...] for brake lights and hazards
         "startupAnim" to "1",         // your car at start-up, then the needle sweep
         "needleSweep" to "1",
