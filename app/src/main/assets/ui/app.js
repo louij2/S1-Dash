@@ -45,6 +45,33 @@
       },
       settings: function () { return JSON.stringify(settings); },
       setSetting: function (k, v) { settings[k] = v; try { localStorage.setItem("s1demo", JSON.stringify(settings)); } catch (e) {} },
+      // Your car photo: ?carphoto=<url> for screenshots, else one picked here, kept in this browser.
+      carPhoto: function () {
+        var m = /[?&]carphoto=([^&]+)/.exec(location.search);
+        if (m) return decodeURIComponent(m[1]);
+        try { return localStorage.getItem("s1carphoto") || ""; } catch (e) { return ""; }
+      },
+      carPhotoPick: function () {
+        var inp = document.createElement("input");
+        inp.type = "file"; inp.accept = "image/*";
+        inp.onchange = function () {
+          var fr = new FileReader();
+          fr.onload = function () {
+            var img = new Image();
+            img.onload = function () {
+              var k = Math.min(1, 1600 / img.width), cv = document.createElement("canvas");
+              cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+              cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+              try { localStorage.setItem("s1carphoto", cv.toDataURL("image/png")); } catch (e) {}
+              if (window.carPhotoChanged) window.carPhotoChanged("");
+            };
+            img.src = fr.result;
+          };
+          if (inp.files[0]) fr.readAsDataURL(inp.files[0]);
+        };
+        inp.click();
+      },
+      carPhotoClear: function () { try { localStorage.removeItem("s1carphoto"); } catch (e) {} },
       version: function () { return "browser demo"; },
       setMode: function () {}, resetPeak: function () { peak = 0; }, pollFocus: function () {},
       clutchInfo: function () { return JSON.stringify({ gears: demoGears }); }, clutchReset: function () { demoGears = []; },
@@ -936,6 +963,44 @@
       '<text class="park" x="200" y="16" text-anchor="middle" fill="#ff4a4a" font-size="15" font-weight="600">(P)</text>' +
       "</svg>";
   }
+  // Your own photo instead of the drawing (cut out on a transparent background looks best).
+  // Marked light spots glow red with the brake and blink amber with the hazards.
+  var carPhotoUrl = "";
+  try { carPhotoUrl = B.carPhoto ? B.carPhoto() : ""; } catch (e) {}
+  function photoLights() { try { var a = JSON.parse(settings.carPhotoLights || "[]"); return a.length ? a : []; } catch (e) { return []; } }
+  function carPhotoPic(sheen) {
+    var u = carPhotoUrl.replace(/"/g, "%22");
+    return '<div class="carphoto"><img alt="" src="' + u + '"><div class="car-live">' +
+      photoLights().map(function (p) { return '<span class="lamp" style="left:' + p[0] + "%;top:" + p[1] + '%"></span>'; }).join("") +
+      '<span class="park">(P)</span></div>' +
+      (sheen ? '<div class="sheen" style="-webkit-mask-image:url(&quot;' + u + '&quot;);mask-image:url(&quot;' + u + '&quot;)"></div>' : "") + "</div>";
+  }
+  window.carPhotoChanged = function (err) {
+    if (err) { openModal("Your car photo", err, "", null, null); return; }
+    try { carPhotoUrl = B.carPhoto() || ""; } catch (e) { carPhotoUrl = ""; }
+    B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]";
+    buildCars(); renderSettings();
+    if (carPhotoUrl) markLights();
+  };
+  /** Tap the tail lights (and indicators) on your photo; tap a spot again to remove it. */
+  function markLights() {
+    var pts = photoLights();
+    function draw() {
+      $("ml-spots").innerHTML = pts.map(function (p, i) { return '<span class="spot" data-i="' + i + '" style="left:' + p[0] + "%;top:" + p[1] + '%"></span>'; }).join("");
+      var sp = $("ml-spots").children;
+      for (var i = 0; i < sp.length; i++) sp[i].onclick = function (e) { e.stopPropagation(); pts.splice(parseInt(this.getAttribute("data-i"), 10), 1); draw(); };
+    }
+    openModal("Mark the lights", "Tap your tail lights and indicators. They light up with the brake and the hazards.",
+      '<div class="marklights" id="ml"><img alt="" src="' + carPhotoUrl.replace(/"/g, "%22") + '"><div id="ml-spots"></div></div>', "Save",
+      function () { var v = JSON.stringify(pts); B.setSetting("carPhotoLights", v); settings.carPhotoLights = v; buildCars(); });
+    $("ml").onclick = function (e) {
+      var r = this.querySelector("img").getBoundingClientRect();
+      var x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
+      if (x < 0 || x > 100 || y < 0 || y > 100 || pts.length >= 8) return;
+      pts.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10]); draw();
+    };
+    draw();
+  }
   function badgeSvg() { return '<svg viewBox="-12 -3 112 42" width="112" height="42">' + s1Badge(0, 0, 1) + "</svg>"; }
   // Live: brake lights, hazards, handbrake (OpenHaldex), on every car picture.
   function renderLiveCars() {
@@ -944,7 +1009,7 @@
     for (var i = 0; i < els.length; i++) if (els[i].getAttribute("class") !== cls) els[i].setAttribute("class", cls);
   }
   function buildCars() {
-    $("menu-carpic").innerHTML = carSide(false);
+    $("menu-carpic").innerHTML = carPhotoUrl ? carPhotoPic(false) : carSide(false);
     // The centre display's top view gets tail lights and indicator corners.
     var top = document.querySelector("#pg-car svg");
     if (top && !top.querySelector(".tl")) {
@@ -959,7 +1024,7 @@
   function startup() {
     var demoShot = /[?&]still/.test(location.search);
     if (settings.startupAnim === "1" && !demoShot) {
-      $("intro-car").innerHTML = carSide(true);
+      $("intro-car").innerHTML = carPhotoUrl ? carPhotoPic(true) : carSide(true);
       $("intro-badge").innerHTML = badgeSvg();
       $("intro").hidden = false;
       setTimeout(function () { $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }, 3150);
@@ -1285,6 +1350,8 @@
     }
     h += '<div class="row head">Display theme</div>' + radio("theme", "s1", "S1 cluster", "silver") + radio("theme", "quattro", "A1 quattro", "red / black") + radio("theme", "mmi", "MMI black");
     h += '<div class="row head">Your car</div>' +
+      '<div class="row">Picture<span class="val">' + (carPhotoUrl ? "your photo" : "drawn S1") + '</span><span class="btn" id="photo-pick">' + (carPhotoUrl ? "Change…" : "Use a photo…") + "</span>" +
+      (carPhotoUrl ? '<span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span>' : "") + "</div>" +
       '<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>' +
       unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; })) +
       toggle("startupAnim", "Start-up animation", "your S1 and the badge when S1 Dash starts") +
@@ -1406,6 +1473,18 @@
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
     $("pick-dev").onclick = function (e) { e.stopPropagation(); pickDevice(); };
+    $("photo-pick").onclick = function (e) {
+      e.stopPropagation();
+      if (B.carPhotoPick) B.carPhotoPick();
+      else openModal("Your car photo", "This version of the app can't pick photos yet. Update S1 Dash.", "", null, null);
+    };
+    if ($("photo-lights")) $("photo-lights").onclick = function (e) { e.stopPropagation(); markLights(); };
+    if ($("photo-clear")) $("photo-clear").onclick = function (e) {
+      e.stopPropagation();
+      openModal("Remove your photo?", "The drawn S1 in your paint comes back.", "", "Remove", function () {
+        B.carPhotoClear(); carPhotoUrl = ""; B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]"; buildCars(); renderSettings();
+      });
+    };
     $("clear-dev").onclick = function (e) { e.stopPropagation(); B.setSetting("ecuMac", ""); renderSettings(); };
     $("set-simos").onclick = openSimos;
     $("clutch-reset").onclick = function (e) {

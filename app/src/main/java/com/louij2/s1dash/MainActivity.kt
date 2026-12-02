@@ -100,6 +100,12 @@ class MainActivity : Activity() {
         if (resultCode == RESULT_OK && uri != null && requestCode in PICK_SLOT until PICK_SLOT + CalFlash.SLOTS) {
             Thread({ CalFlash.addFile(requestCode - PICK_SLOT, uri) }, "cal-add").start()
         }
+        if (requestCode == PICK_PHOTO && resultCode == RESULT_OK && uri != null) {
+            Thread({
+                val err = CarPhoto.store(this, uri)
+                runOnUiThread { web.evaluateJavascript("window.carPhotoChanged && window.carPhotoChanged(" + JSONObject.quote(err ?: "") + ")", null) }
+            }, "car-photo").start()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -259,6 +265,14 @@ class MainActivity : Activity() {
         /** Status changes with times, newest last (#1061). */
         @JavascriptInterface fun connLog(): String = ConnLog.text()
 
+        /** Your own car photo (start-up, Car menu): a data URL or "". */
+        @JavascriptInterface fun carPhoto(): String = CarPhoto.dataUrl(this@MainActivity)
+        @Suppress("DEPRECATION")
+        @JavascriptInterface fun carPhotoPick() = runOnUiThread {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_PHOTO)
+        }
+        @JavascriptInterface fun carPhotoClear() = CarPhoto.clear(this@MainActivity)
+
         @JavascriptInterface fun calState(): String = CalFlash.json()
         @Suppress("DEPRECATION")
         @JavascriptInterface fun calPick(slot: Int) = runOnUiThread {
@@ -278,6 +292,7 @@ class MainActivity : Activity() {
 }
 
 private const val PICK_SLOT = 100
+private const val PICK_PHOTO = 90
 private const val OWNER = "screen"
 
 object BuildConfigInfo {
