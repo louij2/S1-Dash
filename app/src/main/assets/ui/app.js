@@ -9,7 +9,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -102,6 +102,15 @@
           crank: { at: now - 33000, min: 10.75, curve: crank }, cranks: [{ at: now - 3 * 86400, min: 10.9 }, { at: now - 86400, min: 10.82 }, { at: now - 33000, min: 10.75 }],
           lastRead: now - 32900, records: 5212 });
       },
+      chrono: function () {
+        var now = Date.now(), lapT = (now - t0) % 92000 + 31000;
+        return JSON.stringify({ gps: { ok: true, src: "this device", acc: 3, hz: 10, status: "fix ±3 m" }, link: "",
+          lap: { line: true, running: true, elapsed: lapT, last: 94310, best: 92870, delta: /[?&]still/.test(location.search) ? -420 : Math.round(Math.sin(now / 4000) * 900),
+            laps: [{ n: 4, ms: 94310 }, { n: 3, ms: 92870 }, { n: 2, ms: 95120 }, { n: 1, ms: 98640 }] },
+          perf: { armed: true, running: false, results: [{ name: "0-100 km/h", ms: 5320, extra: "" }, { name: "0-60 mph", ms: 5010, extra: "" },
+            { name: "1/4 mile", ms: 13740, extra: "168 km/h" }, { name: "100-200 km/h", ms: 17920, extra: "" }, { name: "100-0 km/h", ms: 2940, extra: "34.6 m" }] } });
+      },
+      chronoCmd: function () { return ""; },
       ohBackups: function () { return JSON.stringify({ server: !!settings.backupServer, list: demoBackups }); },
       ohBackupsRefresh: function () {}, ohKeepConfig: function () { demoCfg = ""; },
       ohBackupNow: function () { demoMsg = "Backed up. Copy in Downloads/openhaldex-2026-11-27T10-00-00Z.json"; },
@@ -163,7 +172,7 @@
     var st = $("stage");
     st.style.width = W + "px"; st.style.height = H + "px";
     st.style.transform = "scale(" + scale + ")";
-    // RS mode: side by side, or on tall screens (a phone upright) a bigger circle above the numbers.
+    // Chrono: side by side, or on tall screens (a phone upright) a bigger circle above the numbers.
     var sp = $("sp"), tall = H >= 1000;
     sp.className = "sp" + (tall ? " tall" : "");
     sp.style.left = Math.max(0, Math.round((W - 800) / 2)) + "px";
@@ -1168,7 +1177,7 @@
       });
   }
 
-  // RS mode: g-force circle. gLat + = pushed right (a left turn), gLon + = pushed forward (braking).
+  // Chrono: g-force circle. gLat + = pushed right (a left turn), gLon + = pushed forward (braking).
   // The dot shows the force the driver feels: up when braking, left in a right turn.
   var G_PX = 160 / 1.5, gTrail = [], gPeak = { l: 0, r: 0, b: 0, a: 0 };
   function buildSport() {
@@ -1184,13 +1193,59 @@
     h += '<circle class="dot" id="g-dot" r="11" cx="0" cy="0"/>';
     svg.innerHTML = h;
   }
+  // ---------- Chrono: laps and performance timers (native ChronoHub) ----------
+  var chronoTab = "laps", chronoMsg = "", chronoMsgAt = 0;
+  function lapFmt(ms) { if (ms === null || ms === undefined) return "--"; var s = ms / 1000; return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60).toFixed(2); }
+  function secFmt(ms) { return (ms / 1000).toFixed(2) + " s"; }
+  function chronoCmd(c) { var m = B.chronoCmd ? B.chronoCmd(c) : ""; if (m) { chronoMsg = m; chronoMsgAt = Date.now(); } renderChrono(); }
+  function gpsText(c) {
+    if (Date.now() - chronoMsgAt < 5000 && chronoMsg) return chronoMsg;
+    var g = c.gps || {};
+    if (g.ok) return "GPS: " + g.src + (g.acc ? " · ±" + Math.round(g.acc) + " m" : "") + (g.hz ? " · " + g.hz.toFixed(0) + " Hz" : "");
+    return "No GPS" + (g.status ? " (" + g.status + ")" : "") + (c.link ? " · " + c.link : "") + ". Laps by hand: tap Lap.";
+  }
+  function renderChrono() {
+    if (typeof B.chrono !== "function") return;
+    var c = {};
+    try { c = JSON.parse(B.chrono()); } catch (e) {}
+    var l = c.lap || {}, p = c.perf || {};
+    $("lap-now").textContent = l.running ? lapFmt(l.elapsed) : l.line ? "cross the line" : "set the line";
+    $("lap-now").style.fontSize = l.running ? "" : "30px";
+    var d = $("lap-delta");
+    if (l.delta !== null && l.delta !== undefined && l.running) { d.textContent = (l.delta > 0 ? "+" : "−") + (Math.abs(l.delta) / 1000).toFixed(2); d.className = "delta " + (l.delta > 0 ? "behind" : "ahead"); }
+    else { d.textContent = ""; d.className = "delta"; }
+    $("lap-last").textContent = lapFmt(l.last); $("lap-best").textContent = lapFmt(l.best);
+    $("lap-list").innerHTML = (l.laps || []).map(function (x) {
+      return '<div class="' + (x.ms === l.best ? "best" : "") + '"><span>Lap ' + x.n + (x.manual ? " (by hand)" : "") + "</span><b>" + lapFmt(x.ms) + "</b></div>";
+    }).join("") || '<div><span>No laps yet</span></div>';
+    $("lap-line").textContent = l.line ? "Move line here" : "Set line here";
+    var st = $("t-state");
+    st.className = "tstate" + (p.running ? " running" : p.armed ? " armed" : "");
+    st.textContent = p.running ? "Timing…" : p.armed ? "Ready: go when you like" : "Stop for a second to arm a standing run (rolling 100-200 and braking 100-0 time by themselves)";
+    $("t-list").innerHTML = (p.results || []).map(function (r) {
+      return "<div><span>" + esc(r.name) + "</span><b>" + (r.name.indexOf("100-0") === 0 ? esc(r.extra) + "<i>" + secFmt(r.ms) + "</i>" : secFmt(r.ms) + (r.extra ? "<i>" + esc(r.extra) + "</i>" : "")) + "</b></div>";
+    }).join("") || '<div><span>No runs yet</span></div>';
+    $("gps-line").textContent = $("gps-line2").textContent = gpsText(c);
+  }
+  var cts = document.querySelectorAll("[data-ct]");
+  for (var cti = 0; cti < cts.length; cti++) cts[cti].onclick = function () {
+    chronoTab = this.getAttribute("data-ct");
+    for (var j = 0; j < cts.length; j++) cts[j].className = cts[j] === this ? "on" : "";
+    ["laps", "timers", "g"].forEach(function (k) { $("ct-" + k).hidden = k !== chronoTab; });
+  };
+  $("lap-line").onclick = function () { chronoCmd("line"); };
+  $("lap-manual").onclick = function () { chronoCmd("lap"); };
+  $("lap-tap").onclick = function () { chronoCmd("lap"); };
+  $("lap-reset").onclick = function () { openModal("Reset the laps?", "The line stays where it is.", "", "Reset", function () { chronoCmd("reset"); }); };
+  $("t-clear").onclick = function () { chronoCmd("clearRuns"); };
+
   function resetGPeaks() { gPeak = { l: 0, r: 0, b: 0, a: 0 }; gTrail = []; }
   $("g-reset").onclick = resetGPeaks;
   function gx(v) { return Math.max(-1.6, Math.min(1.6, v)) * G_PX; }
   function renderSport() {
     var v = snap.v, s = snap.s, have = v.gLat !== undefined && v.gLon !== undefined, now = Date.now();
     var note = "";
-    if (!have) note = s.g === "no motion sensor" ? "This screen has no motion sensor, so no g-force here. Try S1 Dash on a phone."
+    if (!have) note = s.g === "no motion sensor" ? "No motion sensor in this screen. Use a phone: on the phone, S1 Dash › Settings › Chrono › This device is: phone sending to the dash."
       : s.g === "learning" ? "Learning which way is down: keep the car still a moment." : "No g-force reading yet.";
     $("g-note").textContent = note;
     $("g-dot").style.display = have ? "" : "none";
@@ -1370,7 +1425,8 @@
     notif: ["Notifications", "shows S1 Dash staying connected in the background, with Disconnect"],
     battery: ["Battery: not restricted", "otherwise Android may stop S1 Dash behind CarPlay"],
     bluetooth: ["Bluetooth (nearby devices)", "to reach the ECU dongle"],
-    listener: ["Notification access", "the song and the next turn on the centre display"]
+    listener: ["Notification access", "the song and the next turn on the centre display"],
+    location: ["Location", "GPS for Chrono's lap and performance timers"]
   };
   function permState() { try { return JSON.parse(B.permState()); } catch (e) { return {}; } }
   function missingPerms() { var st = permState(); return Object.keys(PERMS).filter(function (k) { return st[k] === false; }); }
@@ -1478,6 +1534,14 @@
       (settings.ecuAdapter === "bridge" ? '<div class="row">Dongle password<span class="sub">only if you set one in SimosTools</span><input id="br-pass" value="' + esc(settings.bridgePassword || "") + '" placeholder="default"></div>' : "") +
       '<div class="row dim">Status<span class="val" id="st-ecu">' + (s.ecu || "--") + "</span></div>" +
       '<div class="row dim">Data<span class="val" id="st-data">' + (dataNote() || "--") + "</span></div>";
+    h += '<div class="row head">Chrono (laps, timers, g-force)</div>' +
+      unitRow("linkRole", "This device is", [["dash", "The dash"], ["sensor", "Phone sending to the dash"]]) +
+      (settings.linkRole === "sensor" ? '<div class="row dim">Keep this phone in the car on the same Wi-Fi as the dash (CarPlay or hotspot), with S1 Dash running. It sends its g-force and GPS.</div>' :
+        toggle("chronoGps", "Use this device's GPS", "for the lap and performance timers") +
+        unitRow("gSource", "G-force from", [["auto", "Auto"], ["device", "This device"], ["phone", "A phone"]]) +
+        unitRow("gpsSource", "GPS from", [["auto", "Auto"], ["device", "This device"], ["phone", "A phone"]]) +
+        '<div class="row" id="chrono-noline">Start/finish line<span class="val">' + "set on the Chrono screen" + '</span><span class="btn" id="chrono-clearline">Forget</span></div>') +
+      '<div class="row dim">Status<span class="val" id="st-link">' + esc((s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : "") || "--") + "</span></div>";
     h += '<div class="row head">Data logger</div>' +
       radio("autoLog", "off", "Record by hand only") +
       radio("autoLog", "either", "Auto-record: cruise held or pedal over 70 %", "like SimosTools, 2 s before and after") +
@@ -1509,6 +1573,7 @@
     if ($("br-pass")) $("br-pass").onchange = function () { B.setSetting("bridgePassword", this.value.trim()); };
     if ($("pick-cp")) $("pick-cp").onclick = pickApp;
     if ($("conn-log")) $("conn-log").onclick = showConnLog;
+    if ($("chrono-clearline")) $("chrono-clearline").onclick = function (e) { e.stopPropagation(); chronoCmd("clearLine"); renderSettings(); };
     if ($("pick-paint")) $("pick-paint").onclick = function (e) { e.stopPropagation(); pickPaint(); };
     if ($("media-src")) $("media-src").onclick = showMediaSources;
     $("key-tester").onclick = openKeyTester;
@@ -1664,7 +1729,7 @@
     promptCfg();
     if (current === "perf") renderPerf();
     else if (current === "awd") renderAwd();
-    else if (current === "sport") renderSport();
+    else if (current === "sport") { renderSport(); if (chronoTab !== "g") renderChrono(); }
     else if (current === "battery") { if (ticks % 50 === 0 || !batShown) renderBattery(); else renderBatteryNow(); }
     else if (current === "engine") { updateTiles("eng-tiles"); $("eng-status").textContent = snap.s.ecuRate ? "ECU " + snap.s.ecuRate + " updates/s" : "ECU: " + (snap.s.ecu || "--"); }
     else if (current === "menu") {
@@ -1688,6 +1753,7 @@
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";
       if ($("st-ohat")) $("st-ohat").textContent = snap.s.ohAt || "--";
       if ($("st-ecu")) $("st-ecu").textContent = snap.s.ecu || "--";
+      if ($("st-link")) $("st-link").textContent = (snap.s.link || "") + (snap.s.gps ? (snap.s.link ? " · " : "") + "GPS " + snap.s.gps : "") || "--";
       if ($("st-bm6")) $("st-bm6").textContent = snap.s.bm6 || "--";
       if ($("st-data")) $("st-data").textContent = dataNote() || "--";
       if ($("st-bk") && (snap.s.ohRestore || snap.s.ohBackupMsg)) $("st-bk").textContent = snap.s.ohRestore || snap.s.ohBackupMsg;

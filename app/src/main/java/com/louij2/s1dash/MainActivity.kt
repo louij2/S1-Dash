@@ -157,10 +157,11 @@ class MainActivity : Activity() {
     }
 
     private fun askPermissions() {
+        // Location: Chrono's GPS (and BLE scans on Android 11 and older).
         val want = if (Build.VERSION.SDK_INT >= 33)
-            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.POST_NOTIFICATIONS)
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.ACCESS_FINE_LOCATION)
         else if (Build.VERSION.SDK_INT >= 31)
-            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
+            arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.ACCESS_FINE_LOCATION)
         else if (Build.VERSION.SDK_INT < 29) arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.WRITE_EXTERNAL_STORAGE)
         else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         val missing = want.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -254,6 +255,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun mediaControl(cmd: String) = runOnUiThread { MediaNav.control(cmd) }
         @JavascriptInterface fun mediaSources(): String = MediaNav.sources(this@MainActivity)
         @JavascriptInterface fun bmInfo(): String = Bm6Store.info()
+        @JavascriptInterface fun chrono(): String = ChronoHub.stateJson()
+        @JavascriptInterface fun chronoCmd(cmd: String): String = ChronoHub.command(cmd)
         @JavascriptInterface fun permState(): String = Perms.state(this@MainActivity)
         @JavascriptInterface fun askPerm(which: String) = runOnUiThread { Perms.ask(this@MainActivity, which) }
 

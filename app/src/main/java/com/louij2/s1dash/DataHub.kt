@@ -82,6 +82,10 @@ object DataHub {
         "carPhotoLights" to "[]",     // your photo: light spots as [[x%, y%], ...] for brake lights and hazards
         "startupAnim" to "1",         // your car at start-up, then the needle sweep
         "needleSweep" to "1",
+        "chronoGps" to "1",           // Chrono: this device's GPS for laps and timers
+        "gSource" to "auto",          // g-force: auto (this device, else a phone) | device | phone
+        "gpsSource" to "auto",        // GPS: auto (this device while it has a fix, else a phone) | device | phone
+        "linkRole" to "dash",         // dash | sensor: this device is the phone sending its g-force and GPS to the dash
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
         "demo" to "0",
         "uiScale" to "100",           // percent of the largest size that fits the screen
@@ -105,7 +109,7 @@ object DataHub {
         prefs.edit().putString(key, value).apply()
         if (key == "autoLog") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
-        if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac")) restartSources()
+        if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac", "chronoGps", "gSource", "gpsSource", "linkRole")) restartSources()
     }
 
     fun put(key: String, v: Double?) {
@@ -224,13 +228,21 @@ object DataHub {
         if (setting("ohEnabled") == "1") {
             openHaldex = OpenHaldexSource(appContext, setting("ohHost")).also { it.start() }
         } else status["oh"] = "off"
-        gSensor = GSensor(appContext).also { it.start() }
+        if (setting("linkRole") == "sensor") {
+            SensorLink.send(appContext) // this device is the phone: its sensors go to the dash
+        } else {
+            if (setting("gSource") != "phone") gSensor = GSensor(appContext).also { it.start() }
+            if (setting("chronoGps") == "1" && setting("gpsSource") != "phone") gps = GpsSource(appContext).also { it.start() }
+            SensorLink.listen(appContext)
+        }
+        ChronoHub.start()
         if (setting("bm6Enabled") == "1") bm6 = Bm6Source(appContext, setting("bm6Mac")).also { it.start() }
         else status["bm6"] = "off"
         startEcu()
     }
 
     private var gSensor: GSensor? = null
+    private var gps: GpsSource? = null
 
     private fun startEcu() {
         val adapter = setting("ecuAdapter")
@@ -248,6 +260,9 @@ object DataHub {
         ecu?.stop(); ecu = null
         demo?.stop(); demo = null
         gSensor?.stop(); gSensor = null
+        gps?.stop(); gps = null
+        SensorLink.stop()
+        ChronoHub.stop()
         bm6?.stop(); bm6 = null
         ecuReleased = false
     }
