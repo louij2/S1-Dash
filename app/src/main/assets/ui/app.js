@@ -9,7 +9,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", carPaint: "sepang", carRoof: "body", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -963,22 +963,89 @@
       '<text class="park" x="200" y="16" text-anchor="middle" fill="#ff4a4a" font-size="15" font-weight="600">(P)</text>' +
       "</svg>";
   }
-  // Your own photo instead of the drawing (cut out on a transparent background looks best).
-  // Marked light spots glow red with the brake and blink amber with the hazards.
+  // The picture of your car: the built-in S1 photo (recoloured to your paint), your own photo
+  // (a cut-out on a transparent background looks best) or the drawing. Light spots on a photo glow
+  // red with the brake and blink amber with the hazards; "f" spots (front indicators) only blink.
   var carPhotoUrl = "";
   try { carPhotoUrl = B.carPhoto ? B.carPhoto() : ""; } catch (e) {}
-  function photoLights() { try { var a = JSON.parse(settings.carPhotoLights || "[]"); return a.length ? a : []; } catch (e) { return []; } }
-  function carPhotoPic(sheen) {
-    var u = carPhotoUrl.replace(/"/g, "%22");
-    return '<div class="carphoto"><img alt="" src="' + u + '"><div class="car-live">' +
-      photoLights().map(function (p) { return '<span class="lamp" style="left:' + p[0] + "%;top:" + p[1] + '%"></span>'; }).join("") +
-      '<span class="park">(P)</span></div>' +
-      (sheen ? '<div class="sheen" style="-webkit-mask-image:url(&quot;' + u + '&quot;);mask-image:url(&quot;' + u + '&quot;)"></div>' : "") + "</div>";
+  var PHOTO_LIGHTS = [[2.9, 31.3], [89.4, 60.4, "f"]];
+  function picMode() {
+    var m = settings.carPicture || "photo";
+    if (m === "own" && carPhotoUrl) return "own";
+    return m === "drawn" || !window.S1_PHOTO ? "drawn" : "photo";
+  }
+  function photoLights() {
+    if (picMode() === "photo") return PHOTO_LIGHTS;
+    try { var a = JSON.parse(settings.carPhotoLights || "[]"); return a.length ? a : []; } catch (e) { return []; }
+  }
+  /** The built-in photo in your paint: the blue body panels take the chosen colour, the rest stays. Cached per paint. */
+  var paintedPhoto = { key: "", url: "" };
+  function photoInPaint(cb) {
+    var hex = pick(PAINTS, settings.carPaint)[2];
+    if (settings.carPaint === "sepang") { cb(window.S1_PHOTO); return; }
+    var key = "1 " + hex;
+    if (paintedPhoto.key === key) { cb(paintedPhoto.url); return; }
+    try { var c = JSON.parse(localStorage.getItem("s1photo-paint") || "null"); if (c && c.key === key) { paintedPhoto = c; cb(c.url); return; } } catch (e) {}
+    var img = new Image();
+    img.onload = function () {
+      var cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+      var g = cv.getContext("2d"); g.drawImage(img, 0, 0);
+      var d = g.getImageData(0, 0, cv.width, cv.height), p = d.data;
+      var n = parseInt(hex.slice(1), 16), T = hsl((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+      var light = T[2] > 0.8, dark = T[2] < 0.15, grey = T[1] < 0.12;
+      for (var i = 0; i < p.length; i += 4) {
+        if (p[i + 3] === 0) continue;
+        var c = hsl(p[i] / 255, p[i + 1] / 255, p[i + 2] / 255), hd = Math.abs(c[0] - 222);
+        var s0 = light ? 0.07 : 0.18; // a light paint must reach the darker, greyer blues too or they show as specks
+        if (hd > 38 || c[1] < s0) continue;
+        var w = Math.min(1, (38 - hd) / 12) * Math.min(1, (c[1] - s0) / 0.15); // feather the edges of the paint
+        var l = c[2], nl = light ? Math.min(0.96, T[2] - 0.04 + (l - 0.45) * 0.6) : dark ? T[2] + (l - 0.45) * 0.55 : T[2] + (l - 0.45) * 0.9;
+        var rgb = rgbOf(T[0], grey ? T[1] : T[1] * Math.min(1, c[1] / 0.7), Math.max(0, Math.min(1, nl)));
+        p[i] = p[i] + (rgb[0] * 255 - p[i]) * w; p[i + 1] = p[i + 1] + (rgb[1] * 255 - p[i + 1]) * w; p[i + 2] = p[i + 2] + (rgb[2] * 255 - p[i + 2]) * w;
+      }
+      g.putImageData(d, 0, 0);
+      var url = cv.toDataURL("image/webp", 0.9);
+      if (url.indexOf("data:image/webp") !== 0) url = cv.toDataURL("image/png");
+      paintedPhoto = { key: key, url: url };
+      try { localStorage.setItem("s1photo-paint", JSON.stringify(paintedPhoto)); } catch (e) {}
+      cb(url);
+    };
+    img.onerror = function () { cb(window.S1_PHOTO); };
+    img.src = window.S1_PHOTO;
+  }
+  function hsl(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0, d = mx - mn;
+    if (d > 0) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h = (h * 60 + 360) % 360;
+    }
+    return [h, s, l];
+  }
+  function rgbOf(h, s, l) {
+    var c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l - c / 2, k = Math.floor(h / 60) % 6;
+    var t = [[c, x, 0], [x, c, 0], [0, c, x], [0, x, c], [x, 0, c], [c, 0, x]][k];
+    return [t[0] + m, t[1] + m, t[2] + m];
+  }
+  /** The picture for the start-up (sheen) or the menu, as HTML, handed to cb (the paint may take a moment). */
+  function carPicture(sheen, cb) {
+    var mode = picMode();
+    if (mode === "drawn") { cb(carSide(sheen)); return; }
+    function html(url) {
+      var u = url.replace(/"/g, "%22");
+      return '<div class="carphoto"><img alt="" src="' + u + '"><div class="car-live">' +
+        photoLights().map(function (p) { return '<span class="lamp' + (p[2] === "f" ? " f" : "") + '" style="left:' + p[0] + "%;top:" + p[1] + '%"></span>'; }).join("") +
+        '<span class="park">(P)</span></div>' +
+        (sheen ? '<div class="sheen" style="-webkit-mask-image:url(&quot;' + u + '&quot;);mask-image:url(&quot;' + u + '&quot;)"></div>' : "") + "</div>";
+    }
+    if (mode === "own") cb(html(carPhotoUrl));
+    else photoInPaint(function (url) { cb(html(url)); });
   }
   window.carPhotoChanged = function (err) {
     if (err) { openModal("Your car photo", err, "", null, null); return; }
     try { carPhotoUrl = B.carPhoto() || ""; } catch (e) { carPhotoUrl = ""; }
     B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]";
+    if (carPhotoUrl) { B.setSetting("carPicture", "own"); settings.carPicture = "own"; }
     buildCars(); renderSettings();
     if (carPhotoUrl) markLights();
   };
@@ -1009,7 +1076,7 @@
     for (var i = 0; i < els.length; i++) if (els[i].getAttribute("class") !== cls) els[i].setAttribute("class", cls);
   }
   function buildCars() {
-    $("menu-carpic").innerHTML = carPhotoUrl ? carPhotoPic(false) : carSide(false);
+    carPicture(false, function (h) { $("menu-carpic").innerHTML = h; renderLiveCars(); });
     // The centre display's top view gets tail lights and indicator corners.
     var top = document.querySelector("#pg-car svg");
     if (top && !top.querySelector(".tl")) {
@@ -1024,11 +1091,16 @@
   function startup() {
     var demoShot = /[?&]still/.test(location.search);
     if (settings.startupAnim === "1" && !demoShot) {
-      $("intro-car").innerHTML = carPhotoUrl ? carPhotoPic(true) : carSide(true);
       $("intro-badge").innerHTML = badgeSvg();
-      $("intro").hidden = false;
-      setTimeout(function () { $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }, 3150);
-      $("intro").onclick = function () { $("intro").hidden = true; };
+      // Shown once the picture is ready (a paint other than Sepang Blue is applied once, then cached).
+      var skipped = false;
+      carPicture(true, function (h) {
+        if (skipped) return;
+        $("intro-car").innerHTML = h;
+        $("intro").hidden = false;
+        setTimeout(function () { $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }, 3150);
+      });
+      $("intro").onclick = function () { skipped = true; $("intro").hidden = true; };
     } else if (settings.needleSweep === "1" && !demoShot) sweepAt = Date.now();
   }
   /** During the sweep the needles aim at the top of the scale, then back to the stop, then the readings. */
@@ -1350,10 +1422,10 @@
     }
     h += '<div class="row head">Display theme</div>' + radio("theme", "s1", "S1 cluster", "silver") + radio("theme", "quattro", "A1 quattro", "red / black") + radio("theme", "mmi", "MMI black");
     h += '<div class="row head">Your car</div>' +
-      '<div class="row">Picture<span class="val">' + (carPhotoUrl ? "your photo" : "drawn S1") + '</span><span class="btn" id="photo-pick">' + (carPhotoUrl ? "Change…" : "Use a photo…") + "</span>" +
-      (carPhotoUrl ? '<span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span>' : "") + "</div>" +
-      '<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>' +
-      unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; })) +
+      unitRow("carPicture", "Picture", [["photo", "S1 photo"], ["own", "Your photo"], ["drawn", "Drawing"]]) +
+      (picMode() === "own" ? '<div class="row">Your photo<span class="btn" id="photo-pick">Change…</span><span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span></div>' : "") +
+      (picMode() === "own" ? "" : '<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>') +
+      (picMode() === "drawn" ? unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; })) : "") +
       toggle("startupAnim", "Start-up animation", "your S1 and the badge when S1 Dash starts") +
       toggle("needleSweep", "Needle sweep", "the dials sweep to the top and back at start, like the cluster");
     h += '<div class="row head">Screen size</div>' + radio("uiScale", "100", "Auto fit", "largest that fits this screen") +
@@ -1468,21 +1540,19 @@
     for (var ui = 0; ui < ub.length; ui++) ub[ui].onclick = function (e) {
       e.stopPropagation();
       var k = this.getAttribute("data-unit"), val = this.getAttribute("data-uval");
-      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof") buildCars(); renderSettings();
+      if (k === "carPicture" && val === "own" && !carPhotoUrl) { pickPhoto(); return; }
+      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
     $("pick-dev").onclick = function (e) { e.stopPropagation(); pickDevice(); };
-    $("photo-pick").onclick = function (e) {
-      e.stopPropagation();
-      if (B.carPhotoPick) B.carPhotoPick();
-      else openModal("Your car photo", "This version of the app can't pick photos yet. Update S1 Dash.", "", null, null);
-    };
+    if ($("photo-pick")) $("photo-pick").onclick = function (e) { e.stopPropagation(); pickPhoto(); };
     if ($("photo-lights")) $("photo-lights").onclick = function (e) { e.stopPropagation(); markLights(); };
     if ($("photo-clear")) $("photo-clear").onclick = function (e) {
       e.stopPropagation();
-      openModal("Remove your photo?", "The drawn S1 in your paint comes back.", "", "Remove", function () {
-        B.carPhotoClear(); carPhotoUrl = ""; B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]"; buildCars(); renderSettings();
+      openModal("Remove your photo?", "The S1 photo in your paint comes back.", "", "Remove", function () {
+        B.carPhotoClear(); carPhotoUrl = ""; B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]";
+        B.setSetting("carPicture", "photo"); settings.carPicture = "photo"; buildCars(); renderSettings();
       });
     };
     $("clear-dev").onclick = function (e) { e.stopPropagation(); B.setSetting("ecuMac", ""); renderSettings(); };
@@ -1506,6 +1576,10 @@
     openModal("What S1 Dash can see", "Play a song and start a route (on the phone through CarPlay too), then open this. Whatever is listed here can go on the centre display. Nothing leaves this device.", h, null, null);
   }
 
+  function pickPhoto() {
+    if (B.carPhotoPick) B.carPhotoPick();
+    else openModal("Your car photo", "This version of the app can't pick photos yet. Update S1 Dash.", "", null, null);
+  }
   function pickPaint() {
     var h = PAINTS.map(function (p) {
       return '<div class="row" data-paint="' + p[0] + '"><span style="display:inline-block;width:26px;height:26px;border-radius:13px;margin-right:14px;border:1px solid #777;background:' + p[2] + '"></span>' + p[1] +
