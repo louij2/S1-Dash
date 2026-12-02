@@ -128,10 +128,11 @@
 
   // ---------- stage scaling: the largest size at which 800 x 480 logical px fits, then fill what's left ----------
   var W = 800, H = 480;
+  function stageScale() { return Math.min(window.innerWidth / 800, window.innerHeight / 480) * (parseInt(settings.uiScale, 10) || 100) / 100; }
   function layout() {
     var sw = window.innerWidth, sh = window.innerHeight;
     if (!sw || !sh) return; // a WebView can report nothing until it's laid out; resize comes after
-    var scale = Math.min(sw / 800, sh / 480) * (parseInt(settings.uiScale, 10) || 100) / 100;
+    var scale = stageScale();
     W = Math.floor(sw / scale); H = Math.floor(sh / scale);
     var st = $("stage");
     st.style.width = W + "px"; st.style.height = H + "px";
@@ -894,47 +895,33 @@
     var n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(function (x) { return Math.round(f > 0 ? x + (255 - x) * f : x * (1 + f)); });
     return "#" + c.map(function (x) { return ("0" + x.toString(16)).slice(-2); }).join("");
   }
-  var carN = 0;
-  /**
-   * Side view of an S1: a short, tall three-door hatch (3.98 m long, 2.47 m wheelbase, 1.42 m high),
-   * with the A1 family's contrast roof arch from the A-pillar over the roof to the C-pillar. Front left.
-   */
-  function carSide(sheen) {
-    var id = "c" + (carN++), paint = pick(PAINTS, settings.carPaint)[2], roofC = pick(ROOFS, settings.carRoof)[2];
-    var body = "M26 128C21 122 20 112 24 104C26 98 30 94 40 90L120 74L176 30C182 26 188 25 196 25L300 24C318 24 330 30 338 40L356 62C366 68 372 74 373 86L374 118C374 124 372 128 368 128L348 128A33 33 0 0 0 282 128L133 128A33 33 0 0 0 67 128Z";
-    function wheel(x) {
-      var sp = "";
-      for (var i = 0; i < 5; i++) { var a = (i * 72 - 90) * Math.PI / 180; sp += '<line x1="' + x + '" y1="117" x2="' + (x + 17 * Math.cos(a)).toFixed(1) + '" y2="' + (117 + 17 * Math.sin(a)).toFixed(1) + '" stroke="#7c8084" stroke-width="4.5" stroke-linecap="round"/>'; }
-      return '<circle cx="' + x + '" cy="117" r="27" fill="#141516"/><circle cx="' + x + '" cy="117" r="20" fill="url(#rim' + id + ')"/>' + sp +
-        '<path d="M' + (x - 10) + ' 104a14 14 0 0 1 20 0" stroke="#1d1e20" stroke-width="5" fill="none"/><circle cx="' + x + '" cy="117" r="4.5" fill="#2a2c2f"/>';
+  // The car is drawn from a small 3D model (car3d.js), cached as an image per view, paint, roof and size,
+  // so a slow head unit renders it once, not at every start.
+  var CAR_VIEWS = (function () {
+    var m = /[?&]car=(front|rear|side)/.exec(location.search), v = m ? m[1] : "front";
+    return { intro: v, menu: v === "front" ? "rear" : v };
+  })();
+  function carImage(slot, view, w, h) {
+    var paint = pick(PAINTS, settings.carPaint)[2], roof = pick(ROOFS, settings.carRoof)[2];
+    var k = Math.min(3, Math.max(1, Math.round((stageScale() || 1) * (window.devicePixelRatio || 1) * 2) / 2));
+    var key = [S1Car.version, view, paint, roof || "-", w, h, k].join(" "), store = "s1car-" + slot, hit = null;
+    try { hit = JSON.parse(localStorage.getItem(store) || "null"); } catch (e) {}
+    var r = S1Car.render({ paint: paint, roof: roof, view: view, w: w, h: h });
+    if (!hit || hit.key !== key) {
+      var cv = document.createElement("canvas");
+      S1Car.draw(r, cv, k);
+      var url = cv.toDataURL("image/webp", 0.92);
+      if (url.indexOf("data:image/webp") !== 0) url = cv.toDataURL("image/png");
+      hit = { key: key, url: url };
+      try { localStorage.setItem(store, JSON.stringify(hit)); } catch (e) {}
     }
-    return '<svg viewBox="0 0 400 150" width="400" height="150" class="car-live" xmlns="http://www.w3.org/2000/svg"><defs>' +
-      '<linearGradient id="p' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + shade(paint, 0.3) + '"/><stop offset=".5" stop-color="' + paint + '"/><stop offset="1" stop-color="' + shade(paint, -0.5) + '"/></linearGradient>' +
-      '<linearGradient id="g' + id + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#454a51"/><stop offset="1" stop-color="#0d0e10"/></linearGradient>' +
-      '<radialGradient id="rim' + id + '" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="#dfe2e4"/><stop offset="1" stop-color="#7d8186"/></radialGradient>' +
-      '<linearGradient id="s' + id + '" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>' +
-      '<clipPath id="k' + id + '"><path d="' + body + '"/></clipPath></defs>' +
-      '<ellipse cx="200" cy="143" rx="178" ry="5" fill="#000" opacity=".6"/>' +
-      '<path d="' + body + '" fill="url(#p' + id + ')"/>' +
-      // glass: the side window line rises towards the back
-      '<path d="M134 74L178 37C182 34 186 33 192 33L292 33C306 33 318 37 326 44L338 60C339 63 337 65 334 65L140 76C134 77 131 76 134 74Z" fill="url(#g' + id + ')"/>' +
-      '<rect x="234" y="33" width="5" height="38" fill="#0d0e10"/>' +
-      // the roof arch: A-pillar, roof and C-pillar in the contrast colour (or the paint, a shade darker)
-      '<path d="M120 76L176 30C182 26 188 25 196 25L300 24C318 24 330 30 338 40L357 64L347 66L330 45C322 36 310 32 296 32L192 32C186 32 182 34 178 37L132 76Z" fill="' + (roofC || shade(paint, -0.12)) + '"/>' +
-      '<path d="M42 96L366 80" stroke="' + shade(paint, -0.4) + '" stroke-width="1.6" fill="none" opacity=".8"/>' +
-      '<path d="M133 119L282 119L282 128L133 128Z" fill="#121315" opacity=".9"/>' +
-      '<path d="M136 72l17 -6l2 9l-17 2z" fill="' + (roofC || shade(paint, -0.15)) + '"/>' +
-      '<rect x="262" y="84" width="13" height="3" rx="1.5" fill="' + shade(paint, -0.35) + '"/>' +
-      '<path d="M24 104L33 101L33 124L27 126Z" fill="#111214"/>' +
-      '<path d="M30 95L74 88L72 97L34 102Z" fill="#dfe3e6"/><path d="M33 98L70 92" stroke="#9fd0ff" stroke-width="1.2" opacity=".8"/>' +
-      '<rect class="ind" x="66" y="90" width="6" height="4" rx="1" fill="transparent"/>' +
-      '<path class="tl" d="M352 68L372 76L372 88L350 81Z" fill="#6d0a12"/>' +
-      '<rect class="ind" x="358" y="74" width="7" height="4" rx="1" fill="transparent"/>' +
-      '<rect x="352" y="125" width="14" height="4" rx="2" fill="#3a3c3f"/>' +
-      wheel(100) + wheel(315) +
-      (sheen ? '<g clip-path="url(#k' + id + ')"><rect class="sheen" x="0" y="0" width="140" height="150" fill="url(#s' + id + ')"/></g>' : "") +
-      '<text class="park" x="200" y="16" text-anchor="middle" fill="#ff4a4a" font-size="15" font-weight="600">(P)</text>' +
-      "</svg>";
+    return { url: hit.url, live: S1Car.overlay(r), w: w, h: h };
+  }
+  /** Your S1 in your paint: the picture, the live lights over it, and at start-up the light sweep. */
+  function carPic(slot, view, w, h, sheen) {
+    var c = carImage(slot, view, w, h);
+    return '<div class="car3d" style="padding-top:' + (c.h / c.w * 100).toFixed(2) + '%"><img alt="" src="' + c.url + '">' + c.live +
+      (sheen ? '<div class="sheen" style="-webkit-mask-image:url(' + c.url + ');mask-image:url(' + c.url + ')"></div>' : "") + "</div>";
   }
   function badgeSvg() { return '<svg viewBox="-12 -3 112 42" width="112" height="42">' + s1Badge(0, 0, 1) + "</svg>"; }
   // Live: brake lights, hazards, handbrake (OpenHaldex), on every car picture.
@@ -944,7 +931,7 @@
     for (var i = 0; i < els.length; i++) if (els[i].getAttribute("class") !== cls) els[i].setAttribute("class", cls);
   }
   function buildCars() {
-    $("menu-carpic").innerHTML = carSide(false);
+    $("menu-carpic").innerHTML = carPic("menu", CAR_VIEWS.menu, 400, 200, false);
     // The centre display's top view gets tail lights and indicator corners.
     var top = document.querySelector("#pg-car svg");
     if (top && !top.querySelector(".tl")) {
@@ -959,7 +946,7 @@
   function startup() {
     var demoShot = /[?&]still/.test(location.search);
     if (settings.startupAnim === "1" && !demoShot) {
-      $("intro-car").innerHTML = carSide(true);
+      $("intro-car").innerHTML = carPic("intro", CAR_VIEWS.intro, 640, 320, true);
       $("intro-badge").innerHTML = badgeSvg();
       $("intro").hidden = false;
       setTimeout(function () { $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }, 3150);
