@@ -25,6 +25,8 @@ object Perms {
             o.put("battery", (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))
         }
         if (DataHub.setting("disNav") == "1" || DataHub.setting("disMedia") == "1") o.put("listener", MediaNav.allowed(ctx))
+        if (DataHub.setting("chronoGps") == "1" || DataHub.setting("linkRole") == "sensor")
+            o.put("location", ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED)
         if ((DataHub.setting("ecuAdapter") != "none" || DataHub.setting("bm6Enabled") == "1") && Build.VERSION.SDK_INT >= 31) {
             o.put("bluetooth", ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED &&
                 ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED)
@@ -47,6 +49,13 @@ object Perms {
             }
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg)
             "listener" -> MediaNav.askIntent()
+            "location" -> {
+                if (!asked(a, which)) {
+                    markAsked(a, which)
+                    a.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ)
+                    null
+                } else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg)
+            }
             "bluetooth" -> {
                 if (Build.VERSION.SDK_INT >= 31 && !asked(a, which)) {
                     markAsked(a, which)

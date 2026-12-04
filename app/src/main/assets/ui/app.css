@@ -299,3 +299,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 @keyframes s1out { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { #intro, #intro * { animation-duration: .01s !important; animation-delay: 0s !important; } }
 
+/* Chrono: tabs, lap timer, performance timers */
+.ctabs { display: flex; gap: 6px; margin: 2px 0 8px; }
+.ctabs span { flex: 1; text-align: center; padding: 6px 0; border: 1px solid var(--line); border-radius: 3px; font-size: 18px; color: var(--text-dim); cursor: pointer; }
+.ctabs span.on { color: var(--text); border-color: var(--red); background: var(--red-dark); }
+.cpane[hidden] { display: none; }
+.lapnow { display: flex; align-items: baseline; gap: 14px; cursor: pointer; }
+.lapnow b { font-size: 56px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1.05; }
+.lapnow .delta { font-size: 24px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.lapnow .delta.ahead { color: #4fce83; }
+.lapnow .delta.behind { color: #ff6b7d; }
+.lapkv { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; border-bottom: 1px solid #1f2124; padding: 2px 0 6px; }
+.lapkv div { display: flex; flex-direction: column; }
+.lapkv span { color: var(--text-dim); font-size: 15px; }
+.lapkv b { font-size: 24px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.laplist, .tlist { height: 128px; overflow: hidden; }
+.laplist div, .tlist div { display: flex; justify-content: space-between; font-size: 18px; padding: 3px 0; border-bottom: 1px solid #1a1c1f; font-variant-numeric: tabular-nums; }
+.laplist div.best b { color: #c07cff; }
+.laplist span, .tlist span { color: var(--text-dim); }
+.tlist div i { color: var(--text-dim); font-style: normal; font-size: 15px; margin-left: 8px; }
+.tstate { font-size: 20px; padding: 6px 0 8px; color: var(--text-dim); }
+.tstate.armed { color: #4fce83; }
+.tstate.running { color: var(--amber); }
+.tlist { height: 214px; }
+.cbtns { display: flex; gap: 8px; margin-top: 8px; }
+.cbtns .btn { flex: 1; text-align: center; padding: 7px 0; border: 1px solid var(--line); border-radius: 3px; font-size: 17px; }
+.cbtns .btn:active { border-color: var(--red); background: var(--red-dark); }
+.gpsline { font-size: 14px; color: var(--text-dim); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+

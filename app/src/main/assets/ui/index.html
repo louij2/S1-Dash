@@ -16,7 +16,7 @@
     <div class="list">
       <div class="row" data-go="perf">Performance<span class="chev" style="margin-left:auto">›</span></div>
       <div class="row" id="m-carplay" style="display:none">CarPlay<span class="val" id="m-cpname"></span><span class="chev">↗</span></div>
-      <div class="row" data-go="sport">RS mode<span class="val">g-force, power</span><span class="chev">›</span></div>
+      <div class="row" data-go="sport">Chrono<span class="val">laps, timers, g-force</span><span class="chev">›</span></div>
       <div class="row" data-go="awd">All-wheel drive<span class="val" id="m-mode"></span><span class="chev">›</span></div>
       <div class="row" data-go="engine">Engine data<span class="chev" style="margin-left:auto">›</span></div>
       <div class="row" data-go="battery">Battery<span class="val" id="m-bat"></span><span class="chev">›</span></div>
@@ -88,12 +88,27 @@
     <div class="sk br" data-go="engine">Engine data</div>
   </section>
 
-  <!-- RS mode (like the RS screens in Audi's virtual cockpit): g-force circle and the numbers that matter on a fast road -->
+  <!-- Chrono (like a sport chrono package): lap timer, performance timers, g-force circle -->
   <section class="screen" id="sport">
-    <div class="hdr"><div class="title"><span>Car ›</span> RS mode</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
+    <div class="hdr"><div class="title"><span>Car ›</span> Chrono</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
     <div class="sp" id="sp">
       <div class="gwrap"><svg id="gsvg" width="360" height="360" viewBox="-180 -180 360 360"></svg><div class="gnote" id="g-note"></div></div>
       <div class="gside">
+        <div class="ctabs"><span data-ct="laps" class="on">Laps</span><span data-ct="timers">Timers</span><span data-ct="g">G-force</span></div>
+        <div class="cpane" id="ct-laps">
+          <div class="lapnow" id="lap-tap"><b id="lap-now">--</b><span class="delta" id="lap-delta"></span></div>
+          <div class="lapkv"><div><span>Last</span><b id="lap-last">--</b></div><div><span>Best</span><b id="lap-best">--</b></div></div>
+          <div class="laplist" id="lap-list"></div>
+          <div class="cbtns"><span class="btn" id="lap-line">Set line here</span><span class="btn" id="lap-manual">Lap</span><span class="btn" id="lap-reset">Reset</span></div>
+          <div class="gpsline" id="gps-line"></div>
+        </div>
+        <div class="cpane" id="ct-timers" hidden>
+          <div class="tstate" id="t-state"></div>
+          <div class="tlist" id="t-list"></div>
+          <div class="cbtns"><span class="btn" id="t-clear">Clear</span></div>
+          <div class="gpsline" id="gps-line2"></div>
+        </div>
+        <div class="cpane" id="ct-g" hidden>
         <div class="gnow"><div><span>Lateral</span><b id="g-lat">--</b></div><div><span id="g-lonl">Long.</span><b id="g-lon">--</b></div></div>
         <h4>Peaks<span class="btn" id="g-reset">Reset</span></h4>
         <div class="gpk"><div><span>Left</span><b id="pk-l">--</b></div><div><span>Right</span><b id="pk-r">--</b></div>
@@ -102,6 +117,7 @@
         <div class="kv"><span>Boost</span><b id="sp-boost">--</b></div>
         <div class="kv"><span>Oil</span><b id="sp-oil">--</b></div>
         <div class="kv"><span>Haldex lock</span><b id="sp-lock">--</b></div>
+        </div>
       </div>
     </div>
     <div class="sk bl" data-back>Back</div>
