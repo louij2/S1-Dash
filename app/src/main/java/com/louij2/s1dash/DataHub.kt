@@ -76,6 +76,8 @@ object DataHub {
         "disMediaPop" to "1",         // show the media page for a few seconds when the track changes
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
+        "bm6Type" to "",              // battery type sent to the BM6: "" leaves it, lead | agm | lithium
+        "parkWebhook" to "",          // Home Assistant webhook for where the car was parked; blank = this device only
         "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
         "carRoof" to "body",          // contrast roof colour, or "body"
         "carPicture" to "photo",      // start-up and Car menu: "photo" (built-in, in your paint), "own" photo, or "drawn"
@@ -109,7 +111,7 @@ object DataHub {
         prefs.edit().putString(key, value).apply()
         if (key == "autoLog") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
-        if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac", "chronoGps", "gSource", "gpsSource", "linkRole")) restartSources()
+        if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac", "bm6Type", "chronoGps", "gSource", "gpsSource", "linkRole")) restartSources()
     }
 
     fun put(key: String, v: Double?) {
@@ -236,6 +238,7 @@ object DataHub {
             SensorLink.listen(appContext)
         }
         ChronoHub.start()
+        TripHub.start()
         if (setting("bm6Enabled") == "1") bm6 = Bm6Source(appContext, setting("bm6Mac")).also { it.start() }
         else status["bm6"] = "off"
         startEcu()
@@ -263,6 +266,7 @@ object DataHub {
         gps?.stop(); gps = null
         SensorLink.stop()
         ChronoHub.stop()
+        TripHub.stop()
         bm6?.stop(); bm6 = null
         ecuReleased = false
     }

@@ -129,6 +129,7 @@ class Bm6Source(private val ctx: Context, private val mac: String) {
     private fun session() {
         // Which key: a BM6 answers only commands made with its own.
         if (!handshake()) { say("connected, but it doesn't answer like a BM6"); return }
+        setBatteryType()
         say("reading the last start")
         readCrank()
         say("reading its history")
@@ -165,6 +166,18 @@ class Bm6Source(private val ctx: Context, private val mac: String) {
         }
         key = Bm6.KEY
         return false
+    }
+
+    /** Sends the battery type chosen in Settings, once per change. "Leave as it is" sends nothing. */
+    private fun setBatteryType() {
+        val want = DataHub.setting("bm6Type")
+        val code = Bm6.BATTERY_TYPES[want] ?: return
+        if (DataHub.prefs.getString("bm6TypeSent", "") == want) return
+        packets.clear()
+        if (!write(Bm6.batteryType(code))) return
+        packets.poll(1500, TimeUnit.MILLISECONDS)
+        DataHub.prefs.edit().putString("bm6TypeSent", want).apply()
+        ConnLog.add("Battery monitor: battery type set to $want")
     }
 
     /** The sensor hands the last start's curve out once; keep it. Nothing new is just the ff acknowledgement. */
@@ -346,6 +359,18 @@ object Bm6Store {
             if (f.length() > 2_000_000) f.delete()
             f.appendText(java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()) + "  $s\n")
         } catch (_: Exception) {}
+    }
+
+    /** The day / week / month chart: 48, 28 or 30 buckets ending now. */
+    fun historyJson(range: String): String {
+        val now = System.currentTimeMillis() / 1000
+        val (span, n) = when (range) { "week" -> 7 * 86400L to 28; "month" -> 30 * 86400L to 30; else -> 86400L to 48 }
+        val arr = JSONArray()
+        Battery.buckets(history(), now - span, now, n).forEach { b ->
+            arr.put(JSONObject().put("at", b.from).put("min", b.min ?: JSONObject.NULL).put("max", b.max ?: JSONObject.NULL)
+                .put("avg", b.avg ?: JSONObject.NULL).put("starts", b.starts))
+        }
+        return JSONObject().put("range", range).put("buckets", arr).toString()
     }
 
     /** For the Battery screen: the last park (resting voltage and its curve) and the last start. */

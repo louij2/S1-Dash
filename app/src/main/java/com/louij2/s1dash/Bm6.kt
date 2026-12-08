@@ -22,6 +22,13 @@ object Bm6 {
     /** The vendor app's "lock" command. What it does, and whether unlock undoes it, isn't known: never send it. */
     private val LOCK = hex("d1550211")
 
+    /**
+     * Battery type, as the vendor app sets it: 1 lead-acid, 2 AGM, 5 lithium (their built-in
+     * charge tables). The custom-table codes (3, 4, 6, 7) need two packets and aren't offered.
+     */
+    val BATTERY_TYPES = mapOf("lead" to 1, "agm" to 2, "lithium" to 5)
+    fun batteryType(code: Int): ByteArray = byteArrayOf(0xd1.toByte(), 0x55, 0x08, code.toByte())
+
     /** Records [start, end) of the history, index 0 = newest, one record every 2 minutes. */
     fun history(start: Int, end: Int): ByteArray = byteArrayOf(0xd1.toByte(), 0x55, 0x05,
         0, (start shr 8).toByte(), start.toByte(), 0, (end shr 8).toByte(), end.toByte())

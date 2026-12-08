@@ -9,7 +9,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -94,6 +94,22 @@
         return JSON.stringify({ allowed: true, players: [{ app: "Spotify", pkg: "com.spotify.music", title: "Midnight City", artist: "M83", state: "playing" }],
           notifications: [{ app: "Google Maps", pkg: "com.google.android.apps.maps", category: "navigation", title: "300 m", text: "Turn right onto London Road", nav: true }] });
       },
+      bmHistory: function (range) {
+        var n = range === "week" ? 28 : range === "month" ? 30 : 48, span = range === "week" ? 7 * 86400 : range === "month" ? 30 * 86400 : 86400, now = Math.floor(Date.now() / 1000), b = [];
+        for (var i = 0; i < n; i++) { var drive = (i * 7) % 11 < 2, base = drive ? 14.2 : 12.7 - (i % 5) * 0.04; b.push({ at: now - span + i * span / n, min: +(base - (drive ? 0.3 : 0.05)).toFixed(2), max: +(base + 0.05).toFixed(2), avg: +base.toFixed(2), starts: drive && (i * 7) % 11 === 0 ? 1 : 0 }); }
+        return JSON.stringify({ range: range, buckets: b });
+      },
+      bmChargeVerdict: function (a, l, r) { var t = r < 13.5 ? ["low", "Under 13.5 V at revs: the alternator or its belt isn't keeping up"] : l < 13.0 ? ["weak", "Drops under 13.0 V with loads on"] : ["good", "Charging is normal"]; return JSON.stringify({ verdict: t[0], text: t[1] }); },
+      crankVerdict: function (m) { return m >= 10.5 ? "good" : m >= 9.6 ? "fair" : "weak"; },
+      trips: function () {
+        var now = Date.now(), pts = [];
+        for (var i = 0; i < 120; i++) { var a = i / 119 * Math.PI * 1.3; pts.push([now - 3600e3 + i * 20e3, 48.77 + Math.sin(a) * 0.03 + i * 0.0002, 11.42 + Math.cos(a) * 0.05]); }
+        var p = pts[pts.length - 1];
+        return JSON.stringify({ parked: [now - 2 * 3600e3, p[1], p[2]], moving: false, trips: [
+          { start: now - 2.7 * 3600e3, end: now - 2 * 3600e3, km: 23.4, maxKmh: 112, pts: pts, parked: [now - 2 * 3600e3, p[1], p[2]] },
+          { start: now - 26 * 3600e3, end: now - 25.5 * 3600e3, km: 8.1, maxKmh: 64, pts: pts.slice(0, 40), parked: null }] });
+      },
+      openMap: function () {},
       bmInfo: function () {
         var now = Math.floor(Date.now() / 1000), park = [], crank = [];
         for (var i = 0; i < 160; i++) park.push(+(12.74 - 0.26 * Math.pow(i / 159, 0.6) + (i % 7 === 0 ? -0.01 : 0)).toFixed(2));
@@ -562,6 +578,7 @@
     try { localStorage.setItem("s1screen", id); } catch (e) {}
     if (id === "faults") renderFaults();
     if (id === "battery") batShown = false;
+    if (id === "trips") renderTrips();
     if (id === "settings") renderSettings();
     if (id === "logger") renderLogger();
     if (id === "tune") tuneShown = "";
@@ -909,12 +926,19 @@
     } else h += '<div class="row dim">No overnight history yet. The monitor keeps a reading every 2 minutes; S1 Dash reads them when it connects.</div>';
     if (o.crank) {
       var c = o.crank;
-      h += '<div class="bat-chart"><div class="t">Last start: lowest ' + c.min.toFixed(2) + " V<span>" + ago(now - c.at) + (c.min < 9.6 ? " · weak" : "") + "</span></div>" +
+      var cv = B.crankVerdict ? B.crankVerdict(c.min) : "";
+      h += '<div class="bat-chart"><div class="t">Last start: lowest ' + c.min.toFixed(2) + ' V <span class="verdict ' + cv + '">' + cv + "</span><span>" + ago(now - c.at) + "</span></div>" +
         chart(c.curve, 9.6, "9.6 V = weak battery while cranking") + "</div>";
       if (o.cranks && o.cranks.length > 1) h += '<div class="row">Recent starts<span class="val">' + o.cranks.slice().reverse().map(function (x) { return x.min.toFixed(2) + " V"; }).join(" · ") + "</span></div>";
     }
+    h += '<div class="bat-tabs" id="bat-tabs"><span data-br="day">Day</span><span data-br="week">Week</span><span data-br="month">Month</span></div><div class="bat-chart" id="bat-hist"></div>';
+    h += '<div class="row" id="bat-ctest">Charging test<span class="val">' + esc(lastChargeTest()) + '</span><span class="btn">Start</span></div>';
     h += '<div class="row dim">History<span class="val">' + (o.records ? o.records + " readings" + (o.lastRead ? ", read " + ago(now - o.lastRead) : "") : "none yet") + "</span></div>";
     $("bat-list").innerHTML = h;
+    var tabs = document.querySelectorAll("#bat-tabs [data-br]");
+    for (var ti = 0; ti < tabs.length; ti++) tabs[ti].onclick = function () { batRange = this.getAttribute("data-br"); renderBatHistory(); };
+    renderBatHistory();
+    $("bat-ctest").onclick = chargeTest;
     renderBatteryNow();
   }
 
@@ -1121,6 +1145,99 @@
     targets.L.m = targets.L.s = targets.R.m = targets.R.s = x;
     targets.L.pk = targets.R.pk = null;
     return true;
+  }
+
+  // Day / week / month: each bucket's lowest-highest band, its mean, and the sensor's start marks.
+  var batRange = "day";
+  function renderBatHistory() {
+    var tabs = document.querySelectorAll("#bat-tabs [data-br]");
+    for (var i = 0; i < tabs.length; i++) tabs[i].className = tabs[i].getAttribute("data-br") === batRange ? "on" : "";
+    var o = {};
+    try { o = JSON.parse(B.bmHistory ? B.bmHistory(batRange) : "{}"); } catch (e) {}
+    var b = (o.buckets || []).filter(function (x) { return x.min !== null; });
+    if (!b.length) { $("bat-hist").innerHTML = '<div class="t"><span>No readings in this range yet</span></div>'; return; }
+    var all = o.buckets, n = all.length, lo = 99, hi = 0;
+    b.forEach(function (x) { lo = Math.min(lo, x.min); hi = Math.max(hi, x.max); });
+    lo = Math.min(lo, 12.2) - 0.1; hi = Math.max(hi, 12.8) + 0.1;
+    var W = 600, H = 120, bw = W / n;
+    function y(v) { return (H - 4 - (v - lo) / (hi - lo) * (H - 8)).toFixed(1); }
+    var g = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none"><line class="ref" x1="0" x2="' + W + '" y1="' + y(12.6) + '" y2="' + y(12.6) + '"/>', line = [];
+    all.forEach(function (x, i) {
+      if (x.min === null) return;
+      g += '<rect class="band" x="' + (i * bw).toFixed(1) + '" width="' + Math.max(1, bw - 1).toFixed(1) + '" y="' + y(x.max) + '" height="' + Math.max(1, y(x.min) - y(x.max)).toFixed(1) + '"/>';
+      line.push(((i + 0.5) * bw).toFixed(1) + "," + y(x.avg));
+      if (x.starts) g += '<rect class="start" x="' + ((i + 0.5) * bw - 1.5).toFixed(1) + '" y="0" width="3" height="8"/>';
+    });
+    g += '<polyline class="line" points="' + line.join(" ") + '"/></svg>';
+    var label = batRange === "day" ? "last 24 hours" : batRange === "week" ? "last 7 days" : "last 30 days";
+    $("bat-hist").innerHTML = g + '<div class="t"><span>' + label + " · band = low to high, line = average, marks = starts · 12.6 V dashed</span><span>" + lo.toFixed(1) + " – " + hi.toFixed(1) + " V</span></div>";
+  }
+
+  // Charging test, like a battery tester's: idle, idle with loads on, then revs with loads on.
+  function lastChargeTest() { try { var t = JSON.parse(localStorage.getItem("s1chargeTest") || "null"); return t ? t.verdict + ", " + when(new Date(t.at).toISOString()) : "3 steps, about 30 s"; } catch (e) { return ""; } }
+  function chargeTest() {
+    var steps = [["Engine idling, lights and fan off", "idle"], ["Still idling: headlights, fan on full, rear demister on", "loaded"], ["Loads still on: hold about 2,500 rpm", "revved"]], res = {}, k = 0;
+    function show() {
+      if (k >= steps.length) {
+        var v = {};
+        try { v = JSON.parse(B.bmChargeVerdict(res.idle, res.loaded, res.revved)); } catch (e) {}
+        try { localStorage.setItem("s1chargeTest", JSON.stringify({ verdict: v.verdict, at: Date.now(), r: res })); } catch (e) {}
+        openModal("Charging test: " + (v.verdict || "?"), (v.text || "") + ". Idle " + res.idle.toFixed(2) + " V, with loads " + res.loaded.toFixed(2) + " V, at revs " + res.revved.toFixed(2) + " V.", "", null, null);
+        if (current === "battery") renderBattery();
+        return;
+      }
+      openModal("Charging test " + (k + 1) + " of 3", steps[k][0] + ", then press Measure. It reads the battery for 8 seconds.", "", "Measure", measure);
+    }
+    function measure() {
+      var vals = [], t0 = Date.now();
+      openModal("Measuring…", steps[k][0] + ". Hold it there.", "", null, null);
+      var iv = setInterval(function () {
+        var v = snap.v.bmVolts !== undefined ? snap.v.bmVolts : snap.v.battery;
+        if (v !== undefined) vals.push(v);
+        if (Date.now() - t0 > 8000) {
+          clearInterval(iv);
+          if (!vals.length) { openModal("No battery reading", "The BM6 (or the ECU dongle) isn't connected, so there's nothing to measure.", "", null, null); return; }
+          res[steps[k][1]] = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length; k++; show();
+        }
+      }, 250);
+    }
+    show();
+  }
+
+  // ---------- trips and where the car is parked ----------
+  function distText(km) { return settings.unitSpeed === "mph" ? (km / 1.609344).toFixed(1) + " mi" : km.toFixed(1) + " km"; }
+  function speedText(kmh) { return settings.unitSpeed === "mph" ? Math.round(kmh / 1.609344) + " mph" : Math.round(kmh) + " km/h"; }
+  function dur(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + pad2(m % 60); }
+  function renderTrips() {
+    var o = {};
+    try { o = JSON.parse(B.trips ? B.trips() : "{}"); } catch (e) {}
+    var now = Date.now(), h = "";
+    if (o.parked) {
+      var p = o.parked;
+      h += '<div class="park"><div class="t">Parked ' + ago((now - p[0]) / 1000) + '</div><div class="s">' + p[1].toFixed(5) + ", " + p[2].toFixed(5) + " · " + when(new Date(p[0]).toISOString()) +
+        (settings.parkWebhook ? " · sent to Home Assistant" : "") + '</div></div><div class="row" id="park-map">Open in Maps<span class="chev">↗</span></div>';
+    } else h += '<div class="row dim">No parked spot yet. S1 Dash saves where a trip ends, from this device\'s GPS or a phone sending to the dash (Settings › Chrono).</div>';
+    if (o.moving) h += '<div class="row alert">A trip is being recorded</div>';
+    h += '<div class="row head">Trips</div>' + ((o.trips || []).length ? o.trips.map(function (t, i) {
+      return '<div class="row" data-trip="' + i + '">' + when(new Date(t.start).toISOString()) + '<span class="sub">' + dur(t.end - t.start) + " · " + distText(t.km) + " · top " + speedText(t.maxKmh) + '</span><span class="chev">›</span></div>';
+    }).join("") : '<div class="row dim">No trips yet</div>');
+    $("trip-list").innerHTML = h;
+    if ($("park-map")) $("park-map").onclick = function () { B.openMap(o.parked[1], o.parked[2]); };
+    var rows = document.querySelectorAll("#trip-list [data-trip]");
+    for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { showTrack(o.trips[+this.getAttribute("data-trip")]); };
+  }
+  /** The route as a line, north up, no map tiles (nothing leaves the device). */
+  function showTrack(t) {
+    var pts = t.pts || [];
+    if (pts.length < 2) { openModal("Trip", "No GPS track for this trip.", "", null, null); return; }
+    var la = pts.map(function (p) { return p[1]; }), lo = pts.map(function (p) { return p[2]; });
+    var minLa = Math.min.apply(null, la), maxLa = Math.max.apply(null, la), minLo = Math.min.apply(null, lo), maxLo = Math.max.apply(null, lo);
+    var k = Math.cos((minLa + maxLa) / 2 * Math.PI / 180), w = Math.max(1e-5, (maxLo - minLo) * k), hgt = Math.max(1e-5, maxLa - minLa), W = 560, H = 260, s = Math.min((W - 20) / w, (H - 20) / hgt);
+    function x(p) { return (10 + ((p[2] - minLo) * k) * s + (W - 20 - w * s) / 2).toFixed(1); }
+    function y(p) { return (H - 10 - (p[1] - minLa) * s - (H - 20 - hgt * s) / 2).toFixed(1); }
+    var svg = '<div class="trk"><svg viewBox="0 0 ' + W + " " + H + '"><polyline class="line" points="' + pts.map(function (p) { return x(p) + "," + y(p); }).join(" ") + '"/>' +
+      '<circle class="a" r="6" cx="' + x(pts[0]) + '" cy="' + y(pts[0]) + '"/><circle class="b" r="6" cx="' + x(pts[pts.length - 1]) + '" cy="' + y(pts[pts.length - 1]) + '"/></svg></div>';
+    openModal(when(new Date(t.start).toISOString()), dur(t.end - t.start) + " · " + distText(t.km) + " · top " + speedText(t.maxKmh) + ". Green = start, red = end.", svg, null, null);
   }
 
   // ---------- OpenHaldex config backups ----------
@@ -1526,6 +1643,8 @@
     }
     h += '<div class="row head">Battery monitor (BM6 on the battery posts)</div>' + toggle("bm6Enabled", "Use the BM6", "voltage, overnight history, cranking; it takes one connection, so don't use the BM6 app") +
       '<div class="row">Monitor<span class="sub">blank finds it by name</span><input id="bm-mac" value="' + esc(settings.bm6Mac || "") + '" placeholder="BM6"></div>' +
+      unitRow("bm6Type", "Battery type", [["", "Leave as is"], ["lead", "Lead-acid"], ["agm", "AGM"], ["lithium", "Lithium"]]) +
+      '<div class="row">Parked spot to Home Assistant<span class="sub">webhook URL; blank keeps it on this device</span><input id="park-hook" value="' + esc(settings.parkWebhook || "") + '" placeholder="off"></div>' +
       '<div class="row dim">Status<span class="val" id="st-bm6">' + esc(s.bm6 || "--") + "</span></div>";
     h += '<div class="row head">Engine ECU (Simos18 live data, same set as SimosTools)</div>' +
       radio("ecuAdapter", "none", "None") + radio("ecuAdapter", "bridge", "SimosTools dongle", "BLE ISO-TP bridge") +
@@ -1591,6 +1710,7 @@
     for (var pi = 0; pi < pb.length; pi++) pb[pi].onclick = function (e) { e.stopPropagation(); B.askPerm(this.getAttribute("data-perm")); };
     $("oh-host").onchange = function () { B.setSetting("ohHost", this.value.trim() || "auto"); };
     $("bm-mac").onchange = function () { B.setSetting("bm6Mac", this.value.trim()); };
+    if ($("park-hook")) $("park-hook").onchange = function () { B.setSetting("parkWebhook", this.value.trim()); };
     if ($("bk-now")) {
       $("bk-now").onclick = function (e) { e.stopPropagation(); B.ohBackupNow(); };
       $("bk-restore").onclick = function (e) { e.stopPropagation(); openRestore(); };
@@ -1730,6 +1850,7 @@
     if (current === "perf") renderPerf();
     else if (current === "awd") renderAwd();
     else if (current === "sport") { renderSport(); if (chronoTab !== "g") renderChrono(); }
+    else if (current === "trips") { if (ticks % 50 === 1) renderTrips(); }
     else if (current === "battery") { if (ticks % 50 === 0 || !batShown) renderBattery(); else renderBatteryNow(); }
     else if (current === "engine") { updateTiles("eng-tiles"); $("eng-status").textContent = snap.s.ecuRate ? "ECU " + snap.s.ecuRate + " updates/s" : "ECU: " + (snap.s.ecu || "--"); }
     else if (current === "menu") {

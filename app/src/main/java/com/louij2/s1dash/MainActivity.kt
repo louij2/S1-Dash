@@ -255,6 +255,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun mediaControl(cmd: String) = runOnUiThread { MediaNav.control(cmd) }
         @JavascriptInterface fun mediaSources(): String = MediaNav.sources(this@MainActivity)
         @JavascriptInterface fun bmInfo(): String = Bm6Store.info()
+        @JavascriptInterface fun bmHistory(range: String): String = Bm6Store.historyJson(range)
+        @JavascriptInterface fun trips(): String = TripHub.json()
+        @JavascriptInterface fun bmChargeVerdict(idle: Double, loaded: Double, revved: Double): String =
+            Battery.chargeVerdict(Battery.ChargeTest(idle, loaded, revved)).let { JSONObject().put("verdict", it.first).put("text", it.second).toString() }
+        @JavascriptInterface fun crankVerdict(min: Double): String = Battery.crankVerdict(min)
+        @JavascriptInterface fun openMap(lat: Double, lon: Double) = runOnUiThread {
+            try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:$lat,$lon?q=$lat,$lon(S1)")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }
         @JavascriptInterface fun chrono(): String = ChronoHub.stateJson()
         @JavascriptInterface fun chronoCmd(cmd: String): String = ChronoHub.command(cmd)
         @JavascriptInterface fun permState(): String = Perms.state(this@MainActivity)

@@ -20,6 +20,7 @@
       <div class="row" data-go="awd">All-wheel drive<span class="val" id="m-mode"></span><span class="chev">›</span></div>
       <div class="row" data-go="engine">Engine data<span class="chev" style="margin-left:auto">›</span></div>
       <div class="row" data-go="battery">Battery<span class="val" id="m-bat"></span><span class="chev">›</span></div>
+      <div class="row" data-go="trips">Trips and parking<span class="val" id="m-trips"></span><span class="chev">›</span></div>
       <div class="row" data-go="faults">Fault memory<span class="val" id="m-dtc"></span><span class="chev">›</span></div>
       <div class="row" data-go="logger">Data logger<span class="val" id="m-log"></span><span class="chev">›</span></div>
       <div class="row" data-go="tune">ECU files<span class="val" id="m-tune"></span><span class="chev">›</span></div>
@@ -160,6 +161,14 @@
     <div class="sk bl" data-back>Back</div>
     <div class="sk bm" id="bat-status"></div>
     <div class="sk br" data-go="perf">Performance</div>
+  </section>
+
+  <!-- Trips and where the car is parked: GPS from this device or the phone link, kept on this device -->
+  <section class="screen" id="trips">
+    <div class="hdr"><div class="title"><span>Car ›</span> Trips and parking</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
+    <div class="list" id="trip-list"></div>
+    <div class="sk bl" data-back>Back</div>
+    <div class="sk br" data-go="battery">Battery</div>
   </section>
 
   <!-- Fault memory -->

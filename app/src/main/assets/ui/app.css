@@ -327,3 +327,17 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .cbtns .btn:active { border-color: var(--red); background: var(--red-dark); }
 .gpsline { font-size: 14px; color: var(--text-dim); margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Battery history ranges, charging test, trips */
+.bat-tabs { display: flex; gap: 6px; margin: 10px 0 4px; }
+.bat-tabs span { padding: 4px 16px; border: 1px solid var(--line); border-radius: 3px; font-size: 16px; color: var(--text-dim); cursor: pointer; }
+.bat-tabs span.on { color: var(--text); border-color: var(--red); background: var(--red-dark); }
+.bat-chart .band { fill: var(--text); opacity: .16; }
+.bat-chart .start { fill: var(--amber); }
+.verdict { font-weight: 600; }
+.verdict.good { color: #4fce83; } .verdict.fair { color: var(--amber); } .verdict.weak, .verdict.low, .verdict.high { color: #ff6b7d; }
+.park { padding: 8px 2px 12px; border-bottom: 1px solid var(--line); }
+.park .t { font-size: 22px; } .park .s { color: var(--text-dim); font-size: 16px; margin-top: 2px; }
+.trk svg { width: 100%; height: 260px; display: block; }
+.trk .line { fill: none; stroke: var(--red); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.trk .a { fill: #4fce83; } .trk .b { fill: var(--red); }
+
