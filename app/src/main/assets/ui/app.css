@@ -341,3 +341,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .trk .line { fill: none; stroke: var(--red); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .trk .a { fill: #4fce83; } .trk .b { fill: var(--red); }
 
+/* Settings: a page list, then pages that fit the screen (two rows to a line, .wide takes the line) */
+.set-tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 76px; gap: 8px; padding-top: 2px; }
+.set-tile { border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; min-width: 0; }
+.set-tile b { font-weight: 400; font-size: 22px; }
+.set-tile span { color: var(--text-dim); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.set-tile.alert { border-color: var(--amber); } .set-tile.alert span { color: var(--amber); }
+.set-tile:active { border-color: var(--red); background: var(--red-dark); }
+.set-page { display: grid; grid-template-columns: 1fr 1fr; column-gap: 18px; }
+.set-page .row { min-height: 48px; font-size: 20px; padding: 0 8px; min-width: 0; }
+.set-page .row.wide, .set-page .perm-list { grid-column: 1 / -1; }
+.set-page .row .val { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; }
+.set-page .row .btn { font-size: 17px; padding: 3px 12px; margin-left: 8px; white-space: nowrap; }
+.set-page .row .sub { font-size: 14px; margin-left: 10px; }
+.set-page .row:not(.wide) .sub { display: none; }
+.set-page .row input { width: 240px; }
+.set-page .perm-list .row { min-height: 44px; }
+

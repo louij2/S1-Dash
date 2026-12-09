@@ -110,6 +110,8 @@
           { start: now - 26 * 3600e3, end: now - 25.5 * 3600e3, km: 8.1, maxKmh: 64, pts: pts.slice(0, 40), parked: null }] });
       },
       openMap: function () {},
+      hasDragyApp: function () { return true; }, openDragy: function () { return false; },
+      dragyCheck: function () { setTimeout(function () { window.dragyResult(JSON.stringify({ found: true, name: "DRGUS-DEMO", lines: 180, fix: false, sats: 0, sample: "@,,,,,0,00,99.99,", note: "It sends lines but has no satellite fix yet. Try outside with a clear sky" })); }, 1500); },
       updState: function () { return JSON.stringify(demoUpd); },
       updCheck: function () { demoUpd.status = "checking"; setTimeout(function () { demoUpd.status = "available"; demoUpd.latest = "0.1.22"; demoUpd.checkedAt = Date.now(); }, 800); },
       updDownload: function () { demoUpd.status = "downloading"; demoUpd.progress = 0; var iv = setInterval(function () { demoUpd.progress += 20; if (demoUpd.progress >= 100) { clearInterval(iv); demoUpd.status = "ready"; } }, 300); },
@@ -583,7 +585,7 @@
     if (id === "faults") renderFaults();
     if (id === "battery") batShown = false;
     if (id === "trips") renderTrips();
-    if (id === "settings") renderSettings();
+    if (id === "settings") { setCat = null; renderSettings(); }
     if (id === "logger") renderLogger();
     if (id === "tune") tuneShown = "";
     pushFocus();
@@ -600,6 +602,7 @@
   }
   window.goBack = function () {
     if ($("modal").className.indexOf("on") >= 0) { closeModal(); return true; }
+    if (current === "settings" && setCat) { setCat = null; renderSettings(); pushFocus(); return true; }
     if (!stack.length) { if (current !== "perf") { go("perf", true); return true; } return false; }
     go(stack.pop(), true);
     return true;
@@ -1263,7 +1266,7 @@
       var p = o.parked;
       h += '<div class="park"><div class="t">Parked ' + ago((now - p[0]) / 1000) + '</div><div class="s">' + p[1].toFixed(5) + ", " + p[2].toFixed(5) + " · " + when(new Date(p[0]).toISOString()) +
         (settings.parkWebhook ? " · sent to Home Assistant" : "") + '</div></div><div class="row" id="park-map">Open in Maps<span class="chev">↗</span></div>';
-    } else h += '<div class="row dim">No parked spot yet. S1 Dash saves where a trip ends, from this device\'s GPS or a phone sending to the dash (Settings › Chrono).</div>';
+    } else h += '<div class="row dim">No parked spot yet. S1 Dash saves where a trip ends, from this device\'s GPS or a phone sending to the dash (Settings › Chrono &amp; logger).</div>';
     if (o.moving) h += '<div class="row alert">A trip is being recorded</div>';
     h += '<div class="row head">Trips</div>' + ((o.trips || []).length ? o.trips.map(function (t, i) {
       return '<div class="row" data-trip="' + i + '">' + when(new Date(t.start).toISOString()) + '<span class="sub">' + dur(t.end - t.start) + " · " + distText(t.km) + " · top " + speedText(t.maxKmh) + '</span><span class="chev">›</span></div>';
@@ -1402,6 +1405,7 @@
   $("lap-tap").onclick = function () { chronoCmd("lap"); };
   $("lap-reset").onclick = function () { openModal("Reset the laps?", "The line stays where it is.", "", "Reset", function () { chronoCmd("reset"); }); };
   $("t-clear").onclick = function () { chronoCmd("clearRuns"); };
+  if (typeof B.hasDragyApp === "function" && B.hasDragyApp()) { $("t-dragy").hidden = false; $("t-dragy").onclick = openDragy; }
 
   function resetGPeaks() { gPeak = { l: 0, r: 0, b: 0, a: 0 }; gTrail = []; }
   $("g-reset").onclick = resetGPeaks;
@@ -1409,7 +1413,7 @@
   function renderSport() {
     var v = snap.v, s = snap.s, have = v.gLat !== undefined && v.gLon !== undefined, now = Date.now();
     var note = "";
-    if (!have) note = s.g === "no motion sensor" ? "No motion sensor in this screen. Use a phone: on the phone, S1 Dash › Settings › Chrono › This device is: phone sending to the dash."
+    if (!have) note = s.g === "no motion sensor" ? "No motion sensor in this screen. Use a phone: on the phone, S1 Dash › Settings › Chrono & logger › This device is: phone sending to the dash."
       : s.g === "learning" ? "Learning which way is down: keep the car still a moment." : "No g-force reading yet.";
     $("g-note").textContent = note;
     $("g-dot").style.display = have ? "" : "none";
@@ -1623,6 +1627,24 @@
     return [-s[0], -s[1], s[1], s[0]].map(function (d) { return [d, +(d * k).toFixed(5)]; });
   }
 
+  function opt(id) { return $(id) || {}; }
+  var setCat = null;   // the open settings page, null = the page list
+  // ---------- Dragy (GPS box): open its app, or check what it sends ----------
+  var dragyNote = "GPS box: its app, or check what it sends";
+  function openDragy() {
+    if (!B.openDragy || !B.openDragy()) openModal("No Dragy app", "The Dragy app isn't installed on this unit. Install it from the app store, or use it on your phone.", "", null, null);
+  }
+  function dragyCheck() {
+    dragyNote = "Listening for 20 s…"; if ($("dragy-val")) $("dragy-val").textContent = dragyNote;
+    openModal("Checking the Dragy", "Switch the Dragy on and close the Dragy app first: it takes the only connection. S1 Dash listens for 20 seconds and saves what it sends.", "", null, null);
+    B.dragyCheck();
+  }
+  window.dragyResult = function (j) {
+    var o = {}; try { o = JSON.parse(j); } catch (e) {}
+    dragyNote = o.found ? (o.lines || 0) + " lines" + (o.fix ? ", fix, " + o.sats + " satellites" : ", no fix") : "not found";
+    if ($("dragy-val")) $("dragy-val").textContent = dragyNote;
+    openModal(o.found ? "Dragy: " + (o.name || "") : "Dragy not found", o.note || "", o.sample ? '<div class="row dim" style="font-family:monospace;font-size:15px">' + esc(o.sample) + "</div>" : "", null, null);
+  };
   function renderSettings() {
     settings = JSON.parse(B.settings());
     var s = snap.s, h = "";
@@ -1640,97 +1662,118 @@
       var on = settings[key] === "1";
       return '<div class="row" data-set="' + key + '" data-val="' + (on ? "0" : "1") + '"><span class="box' + (on ? " on" : "") + '"></span>' + label + (sub ? '<span class="sub">' + sub + "</span>" : "") + "</div>";
     }
-    h += '<div class="row head">Display theme</div>' + radio("theme", "s1", "S1 cluster", "silver") + radio("theme", "quattro", "A1 quattro", "red / black") + radio("theme", "mmi", "MMI black");
-    h += '<div class="row head">Your car</div>' +
-      unitRow("carPicture", "Picture", [["photo", "S1 photo"], ["own", "Your photo"], ["drawn", "Drawing"]]) +
-      (picMode() === "own" ? '<div class="row">Your photo<span class="btn" id="photo-pick">Change…</span><span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span></div>' : "") +
-      (picMode() === "own" ? "" : '<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>') +
-      (picMode() === "drawn" ? unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; })) : "") +
-      toggle("startupAnim", "Start-up animation", "your S1 and the badge when S1 Dash starts") +
-      toggle("needleSweep", "Needle sweep", "the dials sweep to the top and back at start, like the cluster");
-    h += '<div class="row head">Screen size</div>' + radio("uiScale", "100", "Auto fit", "largest that fits this screen") +
-      radio("uiScale", "90", "90 %") + radio("uiScale", "80", "80 %", "more data on bigger screens") + radio("uiScale", "70", "70 %");
-    h += '<div class="row head">Dials</div>' + toggle("dtcIndicator", "Fault code indicator", "amber engine light in the header") +
-      '<div class="row">Expected peak boost<span class="val">' + fmt("bar", parseFloat(settings.boostTarget) || 1.8, 2) + '</span>' +
-      boostSteps().map(function (d) { return '<span class="btn" data-step="' + d[1] + '">' + (d[0] < 0 ? "−" : "+") + Math.abs(d[0]) + "</span>"; }).join("") + "</div>";
     var gears = [];
     try { gears = JSON.parse(B.clutchInfo()).gears; } catch (e) {}
-    h += unitRow("needleFeel", "Needle feel", [["smooth", "Smooth"], ["sport", "Sport"]]);
-    h += DIAL_SLOTS.map(function (d) { return '<div class="row">' + d[1] + '<span class="val">' + DIAL_METRICS[dialKey(d[0])].name + '</span><span class="btn" data-dslot="' + d[0] + '">Choose…</span></div>'; }).join("") +
-      CENTRE_SLOTS.map(function (d, i) { return '<div class="row">' + d[1] + '<span class="val">' + CENTRE[centreKey(i)][1] + '</span><span class="btn" data-cslot="' + i + '">Choose…</span></div>'; }).join("") +
-      '<div class="row" id="dials-reset">Dials and centre lines back to default<span class="val"></span><span class="btn">Reset</span></div>';
-    if (typeof B.nowPlaying === "function") {
-      h += '<div class="row head">Centre display pages</div>' +
-        toggle("disNav", "Navigation", "the next turn from Google Maps, Waze, OsmAnd…; takes the display 1 km before a turn") +
-        toggle("disMedia", "Now playing", "song, cover and controls; tap the display to change page") +
-        toggle("disMediaPop", "Show each new song for a few seconds") +
-        (typeof B.mediaSources === "function" ? '<div class="row" id="media-src">What S1 Dash can see<span class="val">players and navigation apps, e.g. to check CarPlay</span><span class="chev">›</span></div>' : "");
-    }
-    h += '<div class="row head">Units</div>' +
+    // Settings pages: each fits the screen without scrolling, rows two to a line; .wide takes the whole line.
+    function wide(row) { return row.replace('<div class="row', '<div class="row wide'); }
+    function stat(id, label, text) { return '<div class="row dim">' + label + '<span class="val" id="' + id + '">' + esc(text || "--") + "</span></div>"; }
+    function link(id, label, val, chev) { return '<div class="row" id="' + id + '">' + label + '<span class="val">' + esc(val || "") + '</span><span class="chev">' + (chev || "›") + "</span></div>"; }
+    var UNITS_SHORT = { bar: "bar", psi: "psi", kPa: "kPa", C: "°C", F: "°F", kmh: "km/h", mph: "mph" };
+    var cats = [];
+    function cat(key, title, sum, html, alert) { cats.push({ key: key, title: title, sum: sum, html: html, alert: !!alert }); }
+
+    cat("display", "Display", pick([["s1", "S1 cluster"], ["quattro", "A1 quattro"], ["mmi", "MMI black"]], settings.theme)[1] + " · " +
+        [settings.unitPressure, settings.unitTemp, settings.unitSpeed].map(function (u) { return UNITS_SHORT[u] || u; }).join(", "),
+      wide(unitRow("theme", "Theme", [["s1", "S1 cluster"], ["quattro", "A1 quattro"], ["mmi", "MMI black"]])) +
+      wide(unitRow("uiScale", "Screen size", [["100", "Auto fit"], ["90", "90 %"], ["80", "80 %"], ["70", "70 %"]])) +
       unitRow("unitPressure", "Pressure", [["bar", "bar"], ["psi", "psi"], ["kPa", "kPa"]]) +
       unitRow("unitTemp", "Temperature", [["C", "°C"], ["F", "°F"]]) +
       unitRow("unitSpeed", "Speed", [["kmh", "km/h"], ["mph", "mph"]]) +
       unitRow("unitTorque", "Torque", [["Nm", "Nm"], ["lbft", "lb-ft"]]) +
-      unitRow("unitPower", "Power", [["PS", "PS"], ["hp", "hp"], ["kW", "kW"]]);
-    h += '<div class="row head">Clutch estimate (manual gearbox, no real sensor)</div>' +
-      '<div class="row">Learned gears<span class="val">' + (gears.length ? gears.join(" ") : "none yet, cruise in each gear") + '</span><span class="btn" id="clutch-reset">Reset</span></div>';
-    h += '<div class="row head">OpenHaldex (Haldex data and modes)</div>' + toggle("ohEnabled", "Use OpenHaldex", "over its Wi-Fi") +
-      '<div class="row">Address<span class="sub">auto finds it, also on this unit’s hotspot</span><input id="oh-host" value="' + esc(settings.ohHost) + '" placeholder="auto"></div>' +
-      '<div class="row dim">Using<span class="val" id="st-ohat">' + esc(s.ohAt || "--") + "</span></div>" +
-      '<div class="row dim">Status<span class="val" id="st-oh">' + (s.oh || "--") + "</span></div>";
+      unitRow("unitPower", "Power", [["PS", "PS"], ["hp", "hp"], ["kW", "kW"]]) +
+      toggle("dtcIndicator", "Fault light in the header") +
+      (typeof B.nowPlaying === "function" ?
+        toggle("disNav", "Centre: next turn") + toggle("disMedia", "Centre: now playing") +
+        toggle("disMediaPop", "Pop up each new song") +
+        (typeof B.mediaSources === "function" ? link("media-src", "What S1 Dash can see") : "") : ""));
+
+    cat("dials", "Dials", DIAL_METRICS[dialKey("dialL")].name + " · " + DIAL_METRICS[dialKey("dialR")].name,
+      unitRow("needleFeel", "Needles", [["smooth", "Smooth"], ["sport", "Sport"]]) +
+      '<div class="row" id="dials-reset">Default dials<span class="val"></span><span class="btn">Reset</span></div>' +
+      '<div class="row wide">Expected peak boost<span class="val">' + fmt("bar", parseFloat(settings.boostTarget) || 1.8, 2) + '</span>' +
+        boostSteps().map(function (d) { return '<span class="btn" data-step="' + d[1] + '">' + (d[0] < 0 ? "−" : "+") + Math.abs(d[0]) + "</span>"; }).join("") + "</div>" +
+      DIAL_SLOTS.map(function (d, i) {
+        return '<div class="row" data-dslot="' + d[0] + '">' + d[1] + '<span class="val">' + DIAL_METRICS[dialKey(d[0])].name + '</span><span class="chev">›</span></div>' +
+          '<div class="row" data-cslot="' + i + '">' + CENTRE_SLOTS[i][1] + '<span class="val">' + CENTRE[centreKey(i)][1] + '</span><span class="chev">›</span></div>';
+      }).join(""));
+
+    cat("car", "Your car", picMode() === "own" ? "your photo" : pick(PAINTS, settings.carPaint)[1],
+      wide(unitRow("carPicture", "Picture", [["photo", "S1 photo"], ["own", "Your photo"], ["drawn", "Drawing"]])) +
+      (picMode() === "own" ? wide('<div class="row">Your photo<span class="val"></span><span class="btn" id="photo-pick">Change…</span><span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span></div>') :
+        wide('<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>')) +
+      (picMode() === "drawn" ? wide(unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; }))) : "") +
+      toggle("startupAnim", "Start-up animation") + toggle("needleSweep", "Needle sweep at start") +
+      wide('<div class="row">Clutch estimate: learned gears<span class="val">' + (gears.length ? gears.join(" ") : "none yet, cruise in each gear") + '</span><span class="btn" id="clutch-reset">Reset</span></div>'));
+
+    var bkHtml = "", bkAlert = false;
     if (typeof B.ohBackups === "function") {
       var bk = { list: [] };
       try { bk = JSON.parse(B.ohBackups()); } catch (e) {}
       var nHere = bk.list.filter(function (b) { return b.where !== "server"; }).length, newest = bk.list[0];
-      h += '<div class="row head">OpenHaldex backups</div>' +
-        (cfgWarning() ? '<div class="row alert" id="bk-warn">Settings changed since the backup<span class="btn" style="margin-left:auto">Fix…</span></div>' : "") +
-        '<div class="row">Backups<span class="val">' + (newest ? nHere + " here, newest " + when(newest.at) : "none yet") + '</span><span class="btn" id="bk-now">Back up now</span><span class="btn" id="bk-restore">Restore…</span></div>' +
-        '<div class="row">Backup server<span class="sub">copies go here too, e.g. an s1-logs server</span><input id="bk-server" value="' + esc(settings.backupServer || "") + '" placeholder="this device only"></div>' +
-        '<div class="row dim">Last<span class="val" id="st-bk">' + esc(s.ohRestore || s.ohBackupMsg || "made by itself when the settings change") + "</span></div>";
+      bkAlert = !!cfgWarning();
+      bkHtml = (bkAlert ? wide('<div class="row alert" id="bk-warn">Settings changed since the backup<span class="btn" style="margin-left:auto">Fix…</span></div>') : "") +
+        wide('<div class="row">Backups<span class="val">' + (newest ? nHere + " here, newest " + when(newest.at) : "none yet") + '</span><span class="btn" id="bk-now">Back up now</span><span class="btn" id="bk-restore">Restore…</span></div>') +
+        wide('<div class="row">Backup server<span class="sub">e.g. an s1-logs server</span><input id="bk-server" value="' + esc(settings.backupServer || "") + '" placeholder="this device only"></div>') +
+        wide(stat("st-bk", "Last backup", s.ohRestore || s.ohBackupMsg || "made by itself when the settings change"));
     }
-    h += '<div class="row head">Battery monitor (BM6 on the battery posts)</div>' + toggle("bm6Enabled", "Use the BM6", "voltage, overnight history, cranking; it takes one connection, so don't use the BM6 app") +
-      '<div class="row">Monitor<span class="sub">blank finds it by name</span><input id="bm-mac" value="' + esc(settings.bm6Mac || "") + '" placeholder="BM6"></div>' +
-      unitRow("bm6Type", "Battery type", [["", "Leave as is"], ["lead", "Lead-acid"], ["agm", "AGM"], ["lithium", "Lithium"]]) +
-      '<div class="row">Parked spot to Home Assistant<span class="sub">webhook URL; blank keeps it on this device</span><input id="park-hook" value="' + esc(settings.parkWebhook || "") + '" placeholder="off"></div>' +
-      '<div class="row dim">Status<span class="val" id="st-bm6">' + esc(s.bm6 || "--") + "</span></div>";
-    h += '<div class="row head">Engine ECU (Simos18 live data, same set as SimosTools)</div>' +
-      radio("ecuAdapter", "none", "None") + radio("ecuAdapter", "bridge", "SimosTools dongle", "BLE ISO-TP bridge") +
-      radio("ecuAdapter", "elm", "ELM327 dongle", "Bluetooth Classic only, slower: core dials first. No flashing") +
-      '<div class="row">Dongle<span class="val">' + (settings.ecuMac || (settings.ecuAdapter === "bridge" ? "find by name " + settings.bridgeName : "not set")) + '</span><span class="btn" id="pick-dev">Choose…</span><span class="btn" id="clear-dev">Clear</span></div>' +
-      (settings.ecuAdapter === "bridge" ? '<div class="row">Dongle password<span class="sub">only if you set one in SimosTools</span><input id="br-pass" value="' + esc(settings.bridgePassword || "") + '" placeholder="default"></div>' : "") +
-      '<div class="row dim">Status<span class="val" id="st-ecu">' + (s.ecu || "--") + "</span></div>" +
-      '<div class="row dim">Data<span class="val" id="st-data">' + (dataNote() || "--") + "</span></div>";
-    h += '<div class="row head">Chrono (laps, timers, g-force)</div>' +
-      unitRow("linkRole", "This device is", [["dash", "The dash"], ["sensor", "Phone sending to the dash"]]) +
-      (settings.linkRole === "sensor" ? '<div class="row dim">Keep this phone in the car on the same Wi-Fi as the dash (CarPlay or hotspot), with S1 Dash running. It sends its g-force and GPS.</div>' :
-        toggle("chronoGps", "Use this device's GPS", "for the lap and performance timers") +
-        unitRow("gSource", "G-force from", [["auto", "Auto"], ["device", "This device"], ["phone", "A phone"]]) +
-        unitRow("gpsSource", "GPS from", [["auto", "Auto"], ["device", "This device"], ["phone", "A phone"]]) +
-        '<div class="row" id="chrono-noline">Start/finish line<span class="val">' + "set on the Chrono screen" + '</span><span class="btn" id="chrono-clearline">Forget</span></div>') +
-      '<div class="row dim">Status<span class="val" id="st-link">' + esc((s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : "") || "--") + "</span></div>";
-    h += '<div class="row head">Data logger</div>' +
-      radio("autoLog", "off", "Record by hand only") +
-      radio("autoLog", "either", "Auto-record: cruise held or pedal over 70 %", "like SimosTools, 2 s before and after") +
-      radio("autoLog", "pedal", "Auto-record: pedal over 70 %") +
-      radio("autoLog", "cruise", "Auto-record: cruise held");
-    if (canSwitch()) {
-      h += '<div class="row head">CarPlay switch</div>' +
-        '<div class="row">CarPlay app<span class="val">' + esc(settings.carplayName || "not set") + '</span><span class="btn" id="pick-cp">Choose…</span></div>' +
-        toggle("returnBubble", "Floating S1 button", "over CarPlay and other apps: tap to come back, drag to move");
+    cat("haldex", "OpenHaldex", settings.ohEnabled === "1" ? (s.oh || "--") : "off",
+      toggle("ohEnabled", "Use OpenHaldex", "over its Wi-Fi") + stat("st-oh", "Status", s.oh) +
+      wide('<div class="row">Address<span class="sub">auto finds it, also on this unit’s hotspot</span><input id="oh-host" value="' + esc(settings.ohHost) + '" placeholder="auto"></div>') +
+      wide(stat("st-ohat", "Using", s.ohAt)) + bkHtml, bkAlert);
+
+    cat("ecu", "Engine ECU", settings.ecuAdapter === "none" ? "off" : (s.ecu || "--"),
+      wide(unitRow("ecuAdapter", "Adapter", [["none", "None"], ["bridge", "SimosTools dongle"], ["elm", "ELM327 (slower)"]])) +
+      wide('<div class="row">Dongle<span class="val">' + (settings.ecuMac || (settings.ecuAdapter === "bridge" ? "find by name " + settings.bridgeName : "not set")) + '</span><span class="btn" id="pick-dev">Choose…</span><span class="btn" id="clear-dev">Clear</span></div>') +
+      (settings.ecuAdapter === "bridge" ? wide('<div class="row">Dongle password<span class="sub">only if you set one in SimosTools</span><input id="br-pass" value="' + esc(settings.bridgePassword || "") + '" placeholder="default"></div>') : "") +
+      wide(stat("st-ecu", "Status", s.ecu)) + wide(stat("st-data", "Data", dataNote())) +
+      (settings.stayConnected !== undefined ? toggle("stayConnected", "Stay connected behind CarPlay") : "") +
+      link("set-simos", "Open SimosTools", "frees the dongle", "↗"));
+
+    cat("battery", "Battery & trips", settings.bm6Enabled === "1" ? (s.bm6 || "--") : "off",
+      toggle("bm6Enabled", "Use the BM6", "don't use the BM6 app") + stat("st-bm6", "Status", s.bm6) +
+      wide('<div class="row">Monitor<span class="sub">blank finds it by name</span><input id="bm-mac" value="' + esc(settings.bm6Mac || "") + '" placeholder="BM6"></div>') +
+      wide(unitRow("bm6Type", "Battery type", [["", "Leave as is"], ["lead", "Lead-acid"], ["agm", "AGM"], ["lithium", "Lithium"]])) +
+      wide('<div class="row">Parked spot to Home Assistant<span class="sub">webhook URL</span><input id="park-hook" value="' + esc(settings.parkWebhook || "") + '" placeholder="off"></div>') +
+      link("set-trips", "Trips and parking"));
+
+    var dragy = typeof B.dragyCheck === "function" ?
+      wide('<div class="row">Dragy<span class="val" id="dragy-val">' + esc(dragyNote) + '</span>' +
+        (typeof B.openDragy === "function" ? '<span class="btn" id="dragy-open">Open app</span>' : "") + '<span class="btn" id="dragy-check">Check</span></div>') : "";
+    cat("chrono", "Chrono & logger", settings.linkRole === "sensor" ? "phone sends to the dash" : (s.gps ? "GPS " + s.gps : "laps, timers, g-force"),
+      wide(unitRow("linkRole", "This device is", [["dash", "The dash"], ["sensor", "A phone sending to the dash"]])) +
+      (settings.linkRole === "sensor" ? wide('<div class="row dim">Keep this phone in the car on the same Wi-Fi as the dash, with S1 Dash running. It sends its g-force and GPS.</div>') :
+        toggle("chronoGps", "Use this device's GPS") +
+        '<div class="row" id="chrono-noline">Start/finish line<span class="val"></span><span class="btn" id="chrono-clearline">Forget</span></div>' +
+        unitRow("gSource", "G-force", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]]) +
+        unitRow("gpsSource", "GPS", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]])) +
+      wide(stat("st-link", "Status", (s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : ""))) +
+      wide(unitRow("autoLog", "Auto-record", [["off", "Off"], ["either", "Pedal or cruise"], ["pedal", "Pedal > 70 %"], ["cruise", "Cruise held"]])) + dragy);
+
+    cat("controls", "Controls & CarPlay", canSwitch() ? (settings.carplayName || "CarPlay app not set") : "key tester",
+      link("key-tester", "Key tester") +
+      (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel ‹ › flips screens", "off = they skip tracks") : "") +
+      (canSwitch() ? wide('<div class="row">CarPlay app<span class="val">' + esc(settings.carplayName || "not set") + '</span><span class="btn" id="pick-cp">Choose…</span></div>') +
+        toggle("returnBubble", "Floating S1 button", "over CarPlay: tap to come back") : "") +
+      (typeof B.connLog === "function" ? link("conn-log", "Connection log") : ""));
+
+    if (typeof B.permState === "function") {
+      var pst = permState(), missing = Object.keys(PERMS).filter(function (k) { return pst[k] === false; }).length;
+      cat("perms", "Permissions", missing ? missing + " needed" : "all allowed", '<div class="perm-list">' + permRows() + "</div>", missing > 0);
     }
-    if (typeof B.connLog === "function") h += '<div class="row head">Connections</div><div class="row" id="conn-log">Connection log<span class="val">OpenHaldex and ECU, with times</span><span class="chev">›</span></div>';
-    h += '<div class="row head">Controls</div>' +
-      '<div class="row" id="key-tester">Key tester<span class="val">press each MMI, wheel and remote button</span><span class="chev">›</span></div>' +
-      (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel next / previous flips S1 Dash screens", "only while S1 Dash is in front; off = they skip tracks") : "");
-    if (typeof B.permState === "function") h += '<div class="row head" id="perm-head">Permissions</div>' + permRows();
-    h += '<div class="row head">Other</div>' +
-      (settings.stayConnected !== undefined ? toggle("stayConnected", "Stay connected in the background", "OpenHaldex and the dongle keep going behind CarPlay; a notification shows it. To use SimosTools, open it from S1 Dash") : "") +
-      toggle("demo", "Demo mode", "made-up readings, no car needed") +
-      (typeof B.updState === "function" ? '<div class="row head">Updates (from GitHub)</div>' +
-        '<div class="row" id="upd-row">S1 Dash ' + esc(/^\d/.test(B.version()) ? "v" + B.version() : B.version()) + '<span class="val" id="upd-val"></span><span class="btn" id="upd-btn">Check</span></div>' +
-        toggle("updateCheck", "Look for updates", "every 6 hours, when there's internet") +
-        toggle("updateAuto", "Download updates by themselves", "installing always waits for you, and never while driving") : "") +
-      '<div class="row" id="set-simos">Open SimosTools<span class="val">frees the dongle</span><span class="chev">↗</span></div>';
+    var u = typeof B.updState === "function" ? updState() : null;
+    cat("system", "Updates & demo", u ? updLine(u) : "demo mode",
+      (u ? wide('<div class="row" id="upd-row">S1 Dash ' + esc(/^\d/.test(B.version()) ? "v" + B.version() : B.version()) + '<span class="val" id="upd-val"></span><span class="btn" id="upd-btn">Check</span></div>') +
+        toggle("updateCheck", "Look for updates", "every 6 h") + toggle("updateAuto", "Download them by themselves", "installing waits for you") : "") +
+      toggle("demo", "Demo mode", "made-up readings"), u && (u.status === "ready" || u.status === "available"));
+
+    var cur = setCat && cats.filter(function (c) { return c.key === setCat; })[0];
+    if (setCat && !cur) setCat = null;
+    $("set-title").innerHTML = cur ? '<span>Settings ›</span> ' + esc(cur.title) : "<span>Car ›</span> Settings";
+    if (!cur) {
+      h = '<div class="set-tiles">' + cats.map(function (c) {
+        return '<div class="set-tile' + (c.alert ? " alert" : "") + '" data-cat="' + c.key + '"><b>' + esc(c.title) + "</b><span>" + esc(c.sum) + "</span></div>";
+      }).join("") + "</div>";
+    } else h = '<div class="set-page">' + cur.html + "</div>";
     $("set-list").innerHTML = h;
     var rows = document.querySelectorAll("#set-list [data-set]");
     for (var i = 0; i < rows.length; i++) rows[i].onclick = function () {
@@ -1746,12 +1789,12 @@
     if ($("chrono-clearline")) $("chrono-clearline").onclick = function (e) { e.stopPropagation(); chronoCmd("clearLine"); renderSettings(); };
     if ($("pick-paint")) $("pick-paint").onclick = function (e) { e.stopPropagation(); pickPaint(); };
     if ($("media-src")) $("media-src").onclick = showMediaSources;
-    $("key-tester").onclick = openKeyTester;
+    opt("key-tester").onclick = openKeyTester;
     var dsl = document.querySelectorAll("#set-list [data-dslot]");
     for (var di = 0; di < dsl.length; di++) dsl[di].onclick = function (e) { e.stopPropagation(); pickDial(this.getAttribute("data-dslot")); };
     var csl = document.querySelectorAll("#set-list [data-cslot]");
     for (var cj = 0; cj < csl.length; cj++) csl[cj].onclick = function (e) { e.stopPropagation(); pickCentre(+this.getAttribute("data-cslot")); };
-    $("dials-reset").onclick = function (e) {
+    opt("dials-reset").onclick = function (e) {
       e.stopPropagation();
       DIAL_SLOTS.forEach(function (d) { B.setSetting(d[0], d[2]); settings[d[0]] = d[2]; });
       CENTRE_SLOTS.forEach(function (d) { B.setSetting(d[0], d[2]); settings[d[0]] = d[2]; });
@@ -1759,8 +1802,8 @@
     };
     var pb = document.querySelectorAll("#set-list [data-perm]");
     for (var pi = 0; pi < pb.length; pi++) pb[pi].onclick = function (e) { e.stopPropagation(); B.askPerm(this.getAttribute("data-perm")); };
-    $("oh-host").onchange = function () { B.setSetting("ohHost", this.value.trim() || "auto"); };
-    $("bm-mac").onchange = function () { B.setSetting("bm6Mac", this.value.trim()); };
+    opt("oh-host").onchange = function () { B.setSetting("ohHost", this.value.trim() || "auto"); };
+    opt("bm-mac").onchange = function () { B.setSetting("bm6Mac", this.value.trim()); };
     if ($("park-hook")) $("park-hook").onchange = function () { B.setSetting("parkWebhook", this.value.trim()); };
     if ($("bk-now")) {
       $("bk-now").onclick = function (e) { e.stopPropagation(); B.ohBackupNow(); };
@@ -1781,7 +1824,7 @@
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
-    $("pick-dev").onclick = function (e) { e.stopPropagation(); pickDevice(); };
+    opt("pick-dev").onclick = function (e) { e.stopPropagation(); pickDevice(); };
     if ($("photo-pick")) $("photo-pick").onclick = function (e) { e.stopPropagation(); pickPhoto(); };
     if ($("photo-lights")) $("photo-lights").onclick = function (e) { e.stopPropagation(); markLights(); };
     if ($("photo-clear")) $("photo-clear").onclick = function (e) {
@@ -1791,14 +1834,19 @@
         B.setSetting("carPicture", "photo"); settings.carPicture = "photo"; buildCars(); renderSettings();
       });
     };
-    $("clear-dev").onclick = function (e) { e.stopPropagation(); B.setSetting("ecuMac", ""); renderSettings(); };
-    $("set-simos").onclick = openSimos;
-    $("clutch-reset").onclick = function (e) {
+    opt("clear-dev").onclick = function (e) { e.stopPropagation(); B.setSetting("ecuMac", ""); renderSettings(); };
+    opt("set-simos").onclick = openSimos;
+    opt("clutch-reset").onclick = function (e) {
       e.stopPropagation();
       openModal("Forget learned gears?", "Do this after changing tyre size or gearbox. They are learned again while cruising.", "", "Forget",
         function () { B.clutchReset(); renderSettings(); });
     };
     if ($("upd-row")) { $("upd-row").onclick = updAction; renderUpdRow(); }
+    var tiles = document.querySelectorAll("#set-list [data-cat]");
+    for (var t = 0; t < tiles.length; t++) tiles[t].onclick = function () { setCat = this.getAttribute("data-cat"); renderSettings(); pushFocus(); };
+    opt("set-trips").onclick = function () { go("trips"); };
+    opt("dragy-open").onclick = function (e) { e.stopPropagation(); openDragy(); };
+    opt("dragy-check").onclick = function (e) { e.stopPropagation(); dragyCheck(); };
     var ver = B.version();
     $("ver").textContent = /^\d/.test(ver) ? "v" + ver : ver;
   }
@@ -1973,7 +2021,7 @@
   // Touch keeps working; the highlight shows only after a key press.
   var kfocus = null, keyLog = [], keyTester = false, nativeKeys = false;
   var MAIN_SCREENS = ["perf", "awd", "engine", "sport"];
-  var FOCUSABLE = '.row[data-go], .row[data-set], .row[data-mode], .row[data-pkg], .row[data-mac], .row[id], .btn, .sk, .cp, [data-go], #m-ok, #m-cancel, #dialL, #dis, .dis .pg:not([hidden]) [data-mc], .tick';
+  var FOCUSABLE = '.set-tile, .row[data-dslot], .row[data-cslot], .row[data-go], .row[data-set], .row[data-mode], .row[data-pkg], .row[data-mac], .row[id], .btn, .sk, .cp, [data-go], #m-ok, #m-cancel, #dialL, #dis, .dis .pg:not([hidden]) [data-mc], .tick';
   function modalOpen() { return $("modal").className.indexOf("on") >= 0; }
   function focusables() {
     var root = modalOpen() ? $("modal") : $(current);

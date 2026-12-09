@@ -261,6 +261,20 @@ class MainActivity : Activity() {
         @JavascriptInterface fun bmChargeVerdict(idle: Double, loaded: Double, revved: Double): String =
             Battery.chargeVerdict(Battery.ChargeTest(idle, loaded, revved)).let { JSONObject().put("verdict", it.first).put("text", it.second).toString() }
         @JavascriptInterface fun crankVerdict(min: Double): String = Battery.crankVerdict(min)
+        /** Opens the Dragy app if it's on this unit; false if it isn't. */
+        @JavascriptInterface fun openDragy(): Boolean {
+            val i = Dragy.launchIntent(this@MainActivity) ?: return false
+            runOnUiThread { startActivity(i) }
+            return true
+        }
+        @JavascriptInterface fun hasDragyApp(): Boolean = Dragy.launchIntent(this@MainActivity) != null
+        /** Runs the 20 s Dragy check in the background; the result arrives in window.dragyResult(json). */
+        @JavascriptInterface fun dragyCheck() {
+            Thread({
+                val r = Dragy.check(this@MainActivity)
+                runOnUiThread { web.evaluateJavascript("window.dragyResult && window.dragyResult(" + JSONObject.quote(r) + ")", null) }
+            }, "s1-dragy-check").start()
+        }
         @JavascriptInterface fun updState(): String = Updater.json(this@MainActivity)
         @JavascriptInterface fun updCheck() = Updater.check(this@MainActivity)
         @JavascriptInterface fun updDownload() = Updater.download(this@MainActivity)
