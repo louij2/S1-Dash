@@ -1387,7 +1387,12 @@
     var rx = Math.min(W / 2 - 70, 330 + Math.max(0, W - 800) * 0.35), ry = (bottom - top) / 2 - 40;
     // Clockwise from the top; the bottom centre stays free for the name under the car.
     var a0 = n % 2 ? -Math.PI / 2 : -Math.PI / 2 - Math.PI / n, step = 2 * Math.PI / n;
-    var carW = Math.min(260, 220 + Math.max(0, W - 800) * 0.1), carH = carW * 0.5;
+    // The picture's own shape decides its size: a side photo is wide, a front view or a square logo is taller.
+    var pic = $("menu-carpic"), aspect = pic && pic.offsetWidth ? pic.offsetHeight / pic.offsetWidth : 0.5;
+    if (!(aspect > 0.2 && aspect < 2)) aspect = 0.5;
+    // Height free between the top items' labels and the bottom items' icons, less the name under the picture.
+    var room = 1.9 * ry - 160;
+    var carW = Math.min(260 + Math.max(0, W - 800) * 0.1, room / aspect), carH = carW * aspect;
     var svg = $("menu-ring").querySelector(".track");
     svg.setAttribute("width", W); svg.setAttribute("height", H);
     var selA = 0;
@@ -1406,7 +1411,7 @@
     cap.firstChild.textContent = it.label;
     cap.lastChild.textContent = it.el.lastChild.textContent;
     car.style.width = carW + "px";
-    var carTop = cy - carH * 0.5 - 24;
+    var carTop = cy + 8 - (carH + 56) / 2;
     car.style.left = (cx - carW / 2) + "px"; car.style.top = carTop + "px";
     cap.style.width = (carW + 60) + "px"; cap.style.left = (cx - carW / 2 - 30) + "px"; cap.style.top = (carTop + carH + 14) + "px";
   }
