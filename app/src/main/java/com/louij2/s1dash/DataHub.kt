@@ -77,6 +77,8 @@ object DataHub {
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
         "bm6Type" to "",              // battery type sent to the BM6: "" leaves it, lead | agm | lithium
+        "updateCheck" to "1",         // look for a new S1 Dash release on GitHub every 6 hours
+        "updateAuto" to "1",          // and download it in the background (installing always takes a tap)
         "parkWebhook" to "",          // Home Assistant webhook for where the car was parked; blank = this device only
         "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
         "carRoof" to "body",          // contrast roof colour, or "body"

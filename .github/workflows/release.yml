@@ -30,6 +30,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle   # keeps Maven Central from rate-limiting the runner (429)
       - name: Check for the signing key
         id: key
         env:

@@ -9,7 +9,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -110,6 +110,10 @@
           { start: now - 26 * 3600e3, end: now - 25.5 * 3600e3, km: 8.1, maxKmh: 64, pts: pts.slice(0, 40), parked: null }] });
       },
       openMap: function () {},
+      updState: function () { return JSON.stringify(demoUpd); },
+      updCheck: function () { demoUpd.status = "checking"; setTimeout(function () { demoUpd.status = "available"; demoUpd.latest = "0.1.22"; demoUpd.checkedAt = Date.now(); }, 800); },
+      updDownload: function () { demoUpd.status = "downloading"; demoUpd.progress = 0; var iv = setInterval(function () { demoUpd.progress += 20; if (demoUpd.progress >= 100) { clearInterval(iv); demoUpd.status = "ready"; } }, 300); },
+      updInstall: function () { return "This is the browser demo: nothing to install"; },
       bmInfo: function () {
         var now = Math.floor(Date.now() / 1000), park = [], crank = [];
         for (var i = 0; i < 160; i++) park.push(+(12.74 - 0.26 * Math.pow(i / 159, 0.6) + (i % 7 === 0 ? -0.01 : 0)).toFixed(2));
@@ -1204,6 +1208,49 @@
     show();
   }
 
+  // ---------- updates from GitHub, inside the app ----------
+  var demoUpd = { current: "browser demo", status: "idle", latest: null, notes: "", progress: 0, checkedAt: 0, canInstall: true, error: "" };
+  function updState() { return parseOr(B.updState) || {}; }
+  function updLine(u) {
+    switch (u.status) {
+      case "checking": return "Checking…";
+      case "uptodate": return "Up to date";
+      case "available": return "v" + u.latest + " available";
+      case "downloading": return "Downloading v" + u.latest + " · " + u.progress + "%";
+      case "ready": return "v" + u.latest + " ready to install";
+      case "installing": return "Installing…";
+      case "error": return u.error || "Something went wrong";
+      default: return u.checkedAt ? "Checked " + ago((Date.now() - u.checkedAt) / 1000) : "Not checked yet";
+    }
+  }
+  function updAction() {
+    var u = updState();
+    if (u.status === "available") { B.updDownload(); return; }
+    if (u.status === "ready") {
+      openModal("Install v" + u.latest + "?", "S1 Dash closes, updates and opens again in about 10 seconds. Android asks you to confirm." + (u.canInstall ? "" : " The first time, allow S1 Dash to install apps, then press Install again."),
+        u.notes ? '<div class="row dim" style="white-space:pre-wrap;font-size:15px">' + esc(u.notes) + "</div>" : "", "Install", function () {
+          var r = B.updInstall();
+          if (r) openModal("Not installed", r, "", null, null);
+        });
+      return;
+    }
+    if (u.status !== "checking" && u.status !== "downloading" && u.status !== "installing") B.updCheck();
+  }
+  function renderUpdRow() {
+    if (!$("upd-row")) return;
+    var u = updState(), lbl = { available: "Download", ready: "Install", checking: "", downloading: "", installing: "" }[u.status];
+    $("upd-val").textContent = updLine(u);
+    $("upd-btn").textContent = lbl === undefined ? "Check" : lbl;
+    $("upd-btn").style.display = lbl === "" ? "none" : "";
+  }
+  function renderMenuUpd() {
+    if (typeof B.updState !== "function") return;
+    var u = updState(), show = u.status === "ready" || u.status === "available";
+    $("m-update").style.display = show ? "" : "none";
+    $("m-update").onclick = updAction;
+    if (show) $("m-update-t").textContent = u.status === "ready" ? "Update v" + u.latest + " ready: install" : "Update v" + u.latest + " available";
+  }
+
   // ---------- trips and where the car is parked ----------
   function distText(km) { return settings.unitSpeed === "mph" ? (km / 1.609344).toFixed(1) + " mi" : km.toFixed(1) + " km"; }
   function speedText(kmh) { return settings.unitSpeed === "mph" ? Math.round(kmh / 1.609344) + " mph" : Math.round(kmh) + " km/h"; }
@@ -1679,6 +1726,10 @@
     h += '<div class="row head">Other</div>' +
       (settings.stayConnected !== undefined ? toggle("stayConnected", "Stay connected in the background", "OpenHaldex and the dongle keep going behind CarPlay; a notification shows it. To use SimosTools, open it from S1 Dash") : "") +
       toggle("demo", "Demo mode", "made-up readings, no car needed") +
+      (typeof B.updState === "function" ? '<div class="row head">Updates (from GitHub)</div>' +
+        '<div class="row" id="upd-row">S1 Dash ' + esc(/^\d/.test(B.version()) ? "v" + B.version() : B.version()) + '<span class="val" id="upd-val"></span><span class="btn" id="upd-btn">Check</span></div>' +
+        toggle("updateCheck", "Look for updates", "every 6 hours, when there's internet") +
+        toggle("updateAuto", "Download updates by themselves", "installing always waits for you, and never while driving") : "") +
       '<div class="row" id="set-simos">Open SimosTools<span class="val">frees the dongle</span><span class="chev">↗</span></div>';
     $("set-list").innerHTML = h;
     var rows = document.querySelectorAll("#set-list [data-set]");
@@ -1747,6 +1798,7 @@
       openModal("Forget learned gears?", "Do this after changing tyre size or gearbox. They are learned again while cruising.", "", "Forget",
         function () { B.clutchReset(); renderSettings(); });
     };
+    if ($("upd-row")) { $("upd-row").onclick = updAction; renderUpdRow(); }
     var ver = B.version();
     $("ver").textContent = /^\d/.test(ver) ? "v" + ver : ver;
   }
@@ -1851,9 +1903,11 @@
     else if (current === "awd") renderAwd();
     else if (current === "sport") { renderSport(); if (chronoTab !== "g") renderChrono(); }
     else if (current === "trips") { if (ticks % 50 === 1) renderTrips(); }
+    else if (current === "settings") { if (ticks % 5 === 0) renderUpdRow(); }
     else if (current === "battery") { if (ticks % 50 === 0 || !batShown) renderBattery(); else renderBatteryNow(); }
     else if (current === "engine") { updateTiles("eng-tiles"); $("eng-status").textContent = snap.s.ecuRate ? "ECU " + snap.s.ecuRate + " updates/s" : "ECU: " + (snap.s.ecu || "--"); }
     else if (current === "menu") {
+      if (ticks % 10 === 0) renderMenuUpd();
       $("m-mode").textContent = snap.v.hxMode !== undefined ? MODES[snap.v.hxMode] : "";
       var t = dtcTotal(); $("m-dtc").textContent = t === null ? "" : t + " codes";
       $("m-log").textContent = snap.logging ? "recording" : "";
