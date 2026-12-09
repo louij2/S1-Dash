@@ -278,6 +278,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun updState(): String = Updater.json(this@MainActivity)
         @JavascriptInterface fun updCheck() = Updater.check(this@MainActivity)
         @JavascriptInterface fun updDownload() = Updater.download(this@MainActivity)
+        /** The releases list, in the background; the result arrives in window.updReleasesResult(json). */
+        @JavascriptInterface fun updReleases() {
+            Thread({
+                val r = Updater.releases(this@MainActivity)
+                runOnUiThread { web.evaluateJavascript("window.updReleasesResult && window.updReleasesResult(" + JSONObject.quote(r) + ")", null) }
+            }, "s1-update-list").start()
+        }
+        /** "" when the chosen release is downloading or ready, else why not. */
+        @JavascriptInterface fun updPick(version: String): String = Updater.choose(this@MainActivity, version)
         /** "" when Android's installer takes over, else why it couldn't start. */
         @JavascriptInterface fun updInstall(): String {
             var r = ""

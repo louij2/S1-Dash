@@ -33,6 +33,14 @@ class UpdaterTest {
         assertTrue(r.notes.startsWith("What's new"))
     }
 
+    @Test fun releaseListAndNotes() {
+        val list = Updater.parseReleases("[" + rel() + "," + rel(draft = true) + "," + rel(asset = "x.zip") + "]")
+        assertEquals(1, list.size)
+        assertEquals("What's new\n• trips", list[0].notes)
+        assertEquals("• BM6 parity\n• Fix", Updater.cleanNotes(
+            "## What's Changed\n* BM6 parity by @someone in https://github.com/o/r/pull/45\n- Fix\n\n**Full Changelog**: https://x"))
+    }
+
     @Test fun skipsDraftsAndReleasesWithoutAnApk() {
         assertNull(Updater.parseRelease(rel(draft = true)))
         assertNull(Updater.parseRelease(rel(asset = "S1-Dash.zip")))

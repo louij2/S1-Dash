@@ -5,7 +5,15 @@
   "use strict";
 
   // ---------- bridge ----------
-  var B = window.S1 || demoBridge();
+  var B = window.S1 || strictBridge(demoBridge());
+  /** Like Android's WebView: a bridge method called without B as "this" throws, so the browser demo catches that mistake too. */
+  function strictBridge(o) {
+    Object.keys(o).forEach(function (k) {
+      var f = o[k];
+      if (typeof f === "function") o[k] = function () { if (this !== o) throw new TypeError("Java bridge method can't be invoked on a non-injected object: " + k); return f.apply(o, arguments); };
+    });
+    return o;
+  }
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
@@ -116,6 +124,11 @@
       updCheck: function () { demoUpd.status = "checking"; setTimeout(function () { demoUpd.status = "available"; demoUpd.latest = "0.1.22"; demoUpd.checkedAt = Date.now(); }, 800); },
       updDownload: function () { demoUpd.status = "downloading"; demoUpd.progress = 0; var iv = setInterval(function () { demoUpd.progress += 20; if (demoUpd.progress >= 100) { clearInterval(iv); demoUpd.status = "ready"; } }, 300); },
       updInstall: function () { return "This is the browser demo: nothing to install"; },
+      updReleases: function () { setTimeout(function () { window.updReleasesResult(JSON.stringify({ current: "0.1.22", list: [
+        { version: "0.1.23", date: "2026-12-09", newer: true, installed: false, notes: "• Settings in pages that fit the screen; Dragy in Chrono" },
+        { version: "0.1.22", date: "2026-12-09", newer: false, installed: true, notes: "• Updates inside the app, from the GitHub releases" },
+        { version: "0.1.21", date: "2026-12-09", newer: false, installed: false, notes: "• BM6 parity: battery type, history, start verdicts, charging test, trips and parking" }] })); }, 500); },
+      updPick: function (v) { demoUpd.latest = v; B.updDownload(); return ""; },
       bmInfo: function () {
         var now = Math.floor(Date.now() / 1000), park = [], crank = [];
         for (var i = 0; i < 160; i++) park.push(+(12.74 - 0.26 * Math.pow(i / 159, 0.6) + (i % 7 === 0 ? -0.01 : 0)).toFixed(2));
@@ -750,10 +763,11 @@
   // with only the car page, a tap opens All-wheel drive as before.
   var NAV_TAKE_M = 1000, MEDIA_POP_MS = 6000;
   var dis = { user: "car", shown: "car", popUntil: 0, track: "", navDone: "", navAuto: false, artKey: "", media: null, nav: null };
-  function parseOr(f) { try { var x = f(); return x ? JSON.parse(x) : null; } catch (e) { return null; } }
+  // Bridge calls must stay bound to B: Android's WebView refuses a Java method called on its own ("non-injected object").
+  function parseOr(name) { try { var x = B[name](); return x ? JSON.parse(x) : null; } catch (e) { return null; } }
   function disPages() {
-    dis.nav = settings.disNav === "1" && typeof B.navInfo === "function" ? parseOr(B.navInfo) : null;
-    dis.media = settings.disMedia === "1" && typeof B.nowPlaying === "function" ? parseOr(B.nowPlaying) : null;
+    dis.nav = settings.disNav === "1" && typeof B.navInfo === "function" ? parseOr("navInfo") : null;
+    dis.media = settings.disMedia === "1" && typeof B.nowPlaying === "function" ? parseOr("nowPlaying") : null;
     var p = ["car"];
     if (dis.nav) p.push("nav");
     if (dis.media) p.push("media");
@@ -1213,7 +1227,7 @@
 
   // ---------- updates from GitHub, inside the app ----------
   var demoUpd = { current: "browser demo", status: "idle", latest: null, notes: "", progress: 0, checkedAt: 0, canInstall: true, error: "" };
-  function updState() { return parseOr(B.updState) || {}; }
+  function updState() { return parseOr("updState") || {}; }
   function updLine(u) {
     switch (u.status) {
       case "checking": return "Checking…";
@@ -1246,6 +1260,35 @@
     $("upd-btn").textContent = lbl === undefined ? "Check" : lbl;
     $("upd-btn").style.display = lbl === "" ? "none" : "";
   }
+  // All releases: newest first, what each changed; a newer one (or this one again) can be picked to install.
+  function showReleases() {
+    openModal("Releases", "Loading from GitHub…", "", null, null);
+    B.updReleases();
+  }
+  window.updReleasesResult = function (j) {
+    var o = {}; try { o = JSON.parse(j); } catch (e) {}
+    if (o.error) { openModal("Releases", o.error, "", null, null); return; }
+    var list = o.list || [];
+    var rows = list.map(function (r, i) {
+      var tag = r.installed ? "installed" : r.newer ? "newer" : "older";
+      return '<div class="row' + (r.newer || r.installed ? "" : " dim") + '" data-rel="' + i + '">v' + esc(r.version) + '<span class="sub">' + esc(r.date) + "</span>" +
+        '<span class="val">' + (i === 0 ? "latest · " : "") + tag + '</span><span class="chev">›</span></div>';
+    }).join("");
+    openModal("Releases", "This unit has " + (/^\d/.test(o.current) ? "v" : "") + o.current + ". Pick one to see what changed.", rows || '<div class="row dim">No releases found</div>', null, null);
+    var els = document.querySelectorAll("#m-list [data-rel]");
+    for (var k = 0; k < els.length; k++) els[k].onclick = function () { showRelease(list[+this.getAttribute("data-rel")]); };
+  };
+  function showRelease(r) {
+    var notes = '<div class="row dim" style="white-space:pre-wrap;font-size:16px;line-height:1.35;align-items:flex-start;padding-top:8px">' + esc(r.notes || "No notes") + "</div>";
+    if (!r.newer && !r.installed) { openModal("v" + r.version + " (" + r.date + ")", "Older than this one: Android only goes back if S1 Dash is uninstalled first, which loses its settings.", notes, null, null); return; }
+    openModal("v" + r.version + " (" + r.date + ")", r.installed ? "This is the version on this unit; installing it again repairs it." : "Download it now; Install comes up when it's ready.", notes,
+      r.installed ? "Reinstall" : "Download", function () {
+        var why = B.updPick(r.version);
+        if (why) openModal("Not now", why, "", null, null);
+        else if (current === "settings") renderUpdRow();
+      });
+  }
+
   function renderMenuUpd() {
     if (typeof B.updState !== "function") return;
     var u = updState(), show = u.status === "ready" || u.status === "available";
@@ -1763,6 +1806,7 @@
     var u = typeof B.updState === "function" ? updState() : null;
     cat("system", "Updates & demo", u ? updLine(u) : "demo mode",
       (u ? wide('<div class="row" id="upd-row">S1 Dash ' + esc(/^\d/.test(B.version()) ? "v" + B.version() : B.version()) + '<span class="val" id="upd-val"></span><span class="btn" id="upd-btn">Check</span></div>') +
+        link("upd-all", "All releases", "pick one to install") +
         toggle("updateCheck", "Look for updates", "every 6 h") + toggle("updateAuto", "Download them by themselves", "installing waits for you") : "") +
       toggle("demo", "Demo mode", "made-up readings"), u && (u.status === "ready" || u.status === "available"));
 
@@ -1845,6 +1889,7 @@
     var tiles = document.querySelectorAll("#set-list [data-cat]");
     for (var t = 0; t < tiles.length; t++) tiles[t].onclick = function () { setCat = this.getAttribute("data-cat"); renderSettings(); pushFocus(); };
     opt("set-trips").onclick = function () { go("trips"); };
+    opt("upd-all").onclick = showReleases;
     opt("dragy-open").onclick = function (e) { e.stopPropagation(); openDragy(); };
     opt("dragy-check").onclick = function (e) { e.stopPropagation(); dragyCheck(); };
     var ver = B.version();
@@ -1853,7 +1898,7 @@
 
   // Which players and navigation notifications S1 Dash can see: answers whether a head unit's CarPlay app shares the song or route.
   function showMediaSources() {
-    var o = parseOr(B.mediaSources) || {};
+    var o = parseOr("mediaSources") || {};
     if (!o.allowed) { openModal("Notification access is off", "Android shows S1 Dash the players and the navigation apps' turns only with notification access.", "", "Allow…", function () { B.askPerm("listener"); }); return; }
     function row(a, b, c) { return '<div class="row" style="font-size:17px">' + esc(a) + '<span class="sub">' + esc(b) + '</span><span class="val">' + esc(c) + "</span></div>"; }
     var h = '<div class="row head">Players</div>' + ((o.players || []).length ? o.players.map(function (p) { return row(p.app, (p.title ? p.title + (p.artist ? " · " + p.artist : "") : "no song info") + " (" + p.pkg + ")", p.state); }).join("") : '<div class="row dim">None</div>') +
@@ -1951,7 +1996,6 @@
     else if (current === "awd") renderAwd();
     else if (current === "sport") { renderSport(); if (chronoTab !== "g") renderChrono(); }
     else if (current === "trips") { if (ticks % 50 === 1) renderTrips(); }
-    else if (current === "settings") { if (ticks % 5 === 0) renderUpdRow(); }
     else if (current === "battery") { if (ticks % 50 === 0 || !batShown) renderBattery(); else renderBatteryNow(); }
     else if (current === "engine") { updateTiles("eng-tiles"); $("eng-status").textContent = snap.s.ecuRate ? "ECU " + snap.s.ecuRate + " updates/s" : "ECU: " + (snap.s.ecu || "--"); }
     else if (current === "menu") {
@@ -1972,6 +2016,7 @@
     } else if (current === "tune") {
       if (ticks % 5 === 0 || !tuneShown) renderTune();
     } else if (current === "settings") {
+      if (ticks % 5 === 0) renderUpdRow();
       // Only the status lines: rebuilding the list would drop focus from the address box.
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";
       if ($("st-ohat")) $("st-ohat").textContent = snap.s.ohAt || "--";
