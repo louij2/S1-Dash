@@ -1993,7 +1993,7 @@
       link("key-tester", "Key tester") +
       (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel ‹ › flips screens", "off = they skip tracks") : "") +
       (canSwitch() ? wide('<div class="row">CarPlay app<span class="val">' + esc(settings.carplayName || "not set") + '</span><span class="btn" id="pick-cp">Choose…</span></div>') +
-        toggle("returnBubble", "Floating S1 button", "over CarPlay: tap to come back") : "") +
+        toggle("returnBubble", "Floating S1 button", "a small S1 badge over CarPlay: tap to come back") : "") +
       (typeof B.connLog === "function" ? link("conn-log", "Connection log") : ""));
 
     if (typeof B.permState === "function") {
