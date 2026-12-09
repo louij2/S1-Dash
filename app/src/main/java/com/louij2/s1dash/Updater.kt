@@ -37,7 +37,8 @@ object Updater {
     @Volatile private var release: Release? = null
     @Volatile private var busy = false
 
-    data class Release(val version: String, val notes: String, val url: String, val size: Long, val sha256: String?)
+    data class Release(val version: String, val notes: String, val url: String, val size: Long, val sha256: String?, val date: String = "")
+    @Volatile private var all: List<Release> = emptyList()
 
     /** True when [latest] is a higher x.y.z than [current]. Anything that isn't a version is never newer. */
     fun newer(latest: String, current: String): Boolean {
@@ -53,16 +54,32 @@ object Updater {
     }
 
     /** The release JSON from the GitHub API, down to what the updater needs. Null if it has no APK. */
-    fun parseRelease(json: String): Release? {
-        val o = JSONObject(json)
+    fun parseRelease(json: String): Release? = parseRelease(JSONObject(json))
+
+    /** The releases list from the GitHub API (newest first), skipping drafts, pre-releases and ones without an APK. */
+    fun parseReleases(json: String): List<Release> {
+        val a = org.json.JSONArray(json)
+        return (0 until a.length()).mapNotNull { parseRelease(a.getJSONObject(it)) }
+    }
+
+    /** GitHub's generated notes, readable on the dash: bullets kept, "by @x in https://…" and the changelog link dropped. */
+    fun cleanNotes(md: String): String = md.lines().mapNotNull { l ->
+        val t = l.trim()
+        when {
+            t.isEmpty() || t.startsWith("**Full Changelog**") || t.startsWith("## ") -> null
+            else -> t.replace(Regex("""\s+by @\S+ in https://\S+$"""), "").replace(Regex("^[*-] "), "• ")
+        }
+    }.joinToString("\n")
+
+    fun parseRelease(o: JSONObject): Release? {
         if (o.optBoolean("draft") || o.optBoolean("prerelease")) return null
         val assets = o.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
             if (!a.optString("name").endsWith(".apk")) continue
             val digest = a.optString("digest", "").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
-            return Release(o.optString("tag_name").removePrefix("v"), o.optString("body", "").trim(),
-                a.getString("browser_download_url"), a.optLong("size"), digest)
+            return Release(o.optString("tag_name").removePrefix("v"), cleanNotes(o.optString("body", "")),
+                a.getString("browser_download_url"), a.optLong("size"), digest, o.optString("published_at", "").take(10))
         }
         return null
     }
@@ -102,6 +119,33 @@ object Updater {
             } catch (e: Exception) { status = "error"; error = "Couldn't reach GitHub: " + (e.message ?: e.javaClass.simpleName) }
             busy = false
         }, "s1-update-check").start()
+    }
+
+    /** Blocking: the last 20 releases, for the list in Settings. JSON {current, list:[{version,date,notes,newer,installed}]} or {error}. */
+    fun releases(ctx: Context): String {
+        val cur = current(ctx)
+        return try {
+            all = parseReleases(get(ctx.applicationContext, "https://api.github.com/repos/$REPO/releases?per_page=20"))
+            val arr = org.json.JSONArray()
+            all.forEach { r ->
+                arr.put(JSONObject().put("version", r.version).put("date", r.date).put("notes", r.notes.take(800))
+                    .put("newer", newer(r.version, cur)).put("installed", r.version == cur))
+            }
+            JSONObject().put("current", cur).put("list", arr).toString()
+        } catch (e: Exception) {
+            JSONObject().put("current", cur).put("error", "Couldn't reach GitHub: " + (e.message ?: e.javaClass.simpleName)).toString()
+        }
+    }
+
+    /** Picks a release from the list: downloads it (checked as usual); Install then puts it on. */
+    fun choose(ctx: Context, version: String): String {
+        val r = all.firstOrNull { it.version == version } ?: return "Open the list again"
+        if (newer(current(ctx), r.version)) return "Android can't go back to an older version without uninstalling S1 Dash (which loses its settings)"
+        if (busy) return "Busy: wait for the download to finish"
+        release = r
+        val f = apkFile(ctx, r.version)
+        if (f.exists() && f.length() == r.size) { status = "ready"; return "" }
+        download(ctx); return ""
     }
 
     fun download(ctx: Context) {
