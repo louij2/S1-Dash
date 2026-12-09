@@ -79,6 +79,7 @@ class MainActivity : Activity() {
         super.onResume()
         permsChanged()
         hideSystemBars()
+        Updater.maybeCheck(this)
         // Back from SimosTools: take the dongle again. Not after a flash hand-off,
         // which says "paused for flash" until the user says the flash is over.
         if (DataHub.status["ecu"] == "paused for SimosTools") DataHub.restartSources()
@@ -260,6 +261,17 @@ class MainActivity : Activity() {
         @JavascriptInterface fun bmChargeVerdict(idle: Double, loaded: Double, revved: Double): String =
             Battery.chargeVerdict(Battery.ChargeTest(idle, loaded, revved)).let { JSONObject().put("verdict", it.first).put("text", it.second).toString() }
         @JavascriptInterface fun crankVerdict(min: Double): String = Battery.crankVerdict(min)
+        @JavascriptInterface fun updState(): String = Updater.json(this@MainActivity)
+        @JavascriptInterface fun updCheck() = Updater.check(this@MainActivity)
+        @JavascriptInterface fun updDownload() = Updater.download(this@MainActivity)
+        /** "" when Android's installer takes over, else why it couldn't start. */
+        @JavascriptInterface fun updInstall(): String {
+            var r = ""
+            val latch = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread { r = Updater.install(this@MainActivity); latch.countDown() }
+            latch.await(10, java.util.concurrent.TimeUnit.SECONDS)
+            return r
+        }
         @JavascriptInterface fun openMap(lat: Double, lon: Double) = runOnUiThread {
             try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:$lat,$lon?q=$lat,$lon(S1)")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
         }
