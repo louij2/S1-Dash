@@ -395,3 +395,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .modal .pick.on { border-color: var(--red); background: var(--red-dark); }
 .modal .pick.clear { color: var(--amber); }
 
+/* Map slot chip in the top bar (switch patch, read through HSL) */
+.hdr .status .mslot { border: 1.5px solid; border-radius: 3px; padding: 1px 10px; font-size: 17px; white-space: nowrap; }
+.hdr .status .mslot:empty { display: none; }
+.mslot b { font-weight: 600; }
+.mslot.choosing { animation: slotpulse 1s ease-in-out infinite; }
+.mslot.flash { animation: slotflash .6s steps(1) 5; }
+@keyframes slotpulse { 50% { opacity: .45; } }
+@keyframes slotflash { 50% { opacity: 0; } }   /* five blinks, like the engine light's confirm */
+

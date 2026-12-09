@@ -77,6 +77,9 @@ object DataHub {
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
         "bm6Type" to "",              // battery type sent to the BM6: "" leaves it, lead | agm | lithium
+        "mapSlot" to "0",             // read the switch patch's map slot through HSL (3E); off for ECUs without the patch
+        "mapSlotBase" to "0",         // the raw value for slot 1 (0 as the patch's code suggests)
+        "mapSlotNames" to "",         // the six slot names, | separated; blank = the defaults
         "engPages" to "",             // Engine data pages and their tiles (JSON); blank = the default four
         "updateCheck" to "1",         // look for a new S1 Dash release on GitHub every 6 hours
         "updateAuto" to "1",          // and download it in the background (installing always takes a tap)

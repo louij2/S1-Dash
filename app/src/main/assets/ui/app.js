@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -48,7 +48,10 @@
           hxMode: 2, hxLock: 30 + pull * 60, hxLockTarget: 30 + pull * 65, hxClutchTemp: Math.min(70, 30 + t * 0.15 + pull * 6),
           hxModuleTemp: 24, hxFinTemp: 22, hxVolts: 13.9, hxBrake: /[?&]brake/.test(location.search) ? 1 : 0, hxHazard: /[?&]haz/.test(location.search) ? 1 : 0, hxHandbrake: 0, bmVolts: /[?&]bathigh/.test(location.search) ? 15.32 : 14.28 - pull * 0.12, bmTemp: 21, bmSoc: 100, bmCharging: 1, hxTempProt: 0, dtcEcu: 2, dtcHaldex: 0,
           gLat: Math.sin(t * 0.31) * 0.95, gLon: -pull * 0.45 + Math.max(0, -Math.sin(t * 0.5 + 0.6)) * 0.8 };
-        return JSON.stringify({ v: v, s: { oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
+        // Map slot: slot 1, the stalk menu choosing slot 3 for a few seconds, then slot 3, and back.
+        var mph = t % 40, mcur = Math.floor(t / 40) % 2 ? 2 : 0;
+        v.mapSlotRaw = mcur; v.mapMenuRaw = mph > 34 ? (mcur ? 0 : 2) : mcur;
+        return JSON.stringify({ v: v, s: { mapSlot: "reading", oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
           bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, t: Date.now() });
       },
       settings: function () { return JSON.stringify(settings); },
@@ -819,7 +822,56 @@
     return { chips: chips, forced: forced, by: by };
   }
 
+  // ---------- map slot (switch patch), read from the ECU through HSL ----------
+  function slotRawText() {
+    var a = snap.v.mapSlotRaw, m = snap.v.mapMenuRaw;
+    if (a === undefined) return "--";
+    var sa = slotOf(a);
+    return "active F801 = " + a + ", menu F806 = " + m + " → map " + (sa || "?");
+  }
+  var SLOT_DEFAULT = ["", "", "", "", "", ""];   // your own names go in Settings › Map slots (kept on this device)
+  var SLOT_COLOR = ["#f4f4f4", "#c79bff", "#4fce83", "#5ab8ff", "#ffb347", "#ff4d5e"];
+  function slotNames() {
+    var n = (settings.mapSlotNames || "").split("|");
+    return SLOT_DEFAULT.map(function (d, i) { return n[i] && n[i].trim() ? n[i].trim() : d; });
+  }
+  function slotOf(raw) {
+    if (raw === undefined || raw === null) return null;
+    var s = raw - (parseInt(settings.mapSlotBase, 10) || 0) + 1;
+    return s >= 1 && s <= 6 ? s : null;
+  }
+  var lastSlot = null, slotFlashUntil = 0;
+  /** The header chip: MAP 1 (and its name); "→ 3" while the stalk menu is choosing; flashes when it changes. */
+  function renderSlot() {
+    var on = settings.mapSlot === "1", a = slotOf(snap.v.mapSlotRaw), m = slotOf(snap.v.mapMenuRaw), names = slotNames();
+    if (a !== null && lastSlot !== null && a !== lastSlot) slotFlashUntil = Date.now() + 3200;
+    if (a !== null) lastSlot = a;
+    var h = "", cls = "mslot", col = "";
+    if (on && a !== null) {
+      col = SLOT_COLOR[a - 1];
+      if (m !== null && m !== a) { h = "MAP " + a + " → <b>" + m + (names[m - 1] ? " " + esc(names[m - 1]) : "") + "</b>"; cls += " choosing"; col = SLOT_COLOR[m - 1]; }
+      else h = "MAP <b>" + a + "</b>" + (names[a - 1] ? " " + esc(names[a - 1]) : "");
+      if (Date.now() < slotFlashUntil) cls += " flash";
+    } else if (on && snap.s.mapSlot && /connected/.test(snap.s.ecu || "")) h = "MAP ?";
+    var els = document.querySelectorAll(".mslot");
+    for (var i = 0; i < els.length; i++) {
+      if (els[i].innerHTML !== h) els[i].innerHTML = h;
+      if (els[i].className !== cls) els[i].className = cls;
+      els[i].style.color = col; els[i].style.borderColor = col;
+      var amb = els[i].parentNode.querySelector(".amb");
+      if (amb) amb.style.display = h ? "none" : "";
+    }
+  }
+  function showSlotHow() {
+    openModal("Changing the map", "With the switch patch, the cruise stalk picks the map. S1 Dash shows it top right: “→” while you choose, and it flashes when the new map is set.",
+      '<div class="row dim" style="white-space:normal;font-size:17px;line-height:1.4;align-items:flex-start;padding:8px 4px">' +
+      "1. Cruise stalk to Cancel.<br>2. Hold SET for about 10 seconds, then let go: the rev needle goes to 1,000 rpm (1,000 per map).<br>" +
+      "3. Stalk up or down to the map you want; the needle follows.<br>4. Press SET again: the engine light flashes about 5 times when it's set.<br>" +
+      "Some maps can be set up to change only with the engine off.</div>", null, null);
+  }
+
   function renderCommon() {
+    renderSlot();
     var d = new Date(), clock = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     var els = document.querySelectorAll(".clock");
     for (var i = 0; i < els.length; i++) els[i].textContent = clock;
@@ -1909,6 +1961,13 @@
       (settings.stayConnected !== undefined ? toggle("stayConnected", "Stay connected behind CarPlay") : "") +
       link("set-simos", "Open SimosTools", "frees the dongle", "↗"));
 
+    var sNames = slotNames(), sNow = slotOf(snap.v.mapSlotRaw);
+    cat("slots", "Map slots", settings.mapSlot === "1" ? (sNow ? ("MAP " + sNow + " " + sNames[sNow - 1]).trim() : (s.mapSlot || "waiting for the ECU")) : "off",
+      toggle("mapSlot", "Show the map slot", "switch patch + HSL, SimosTools dongle") + stat("st-slot", "Status", s.mapSlot) +
+      wide(stat("st-slotraw", "ECU says", slotRawText())) +
+      unitRow("mapSlotBase", "ECU value of map 1", [["0", "0"], ["1", "1"]]) + link("slot-how", "How to change the map") +
+      sNames.map(function (n, i) { return '<div class="row">Map ' + (i + 1) + '<input data-sname="' + i + '" value="' + esc(n) + '" placeholder="name, e.g. Road"></div>'; }).join(""));
+
     cat("battery", "Battery & trips", settings.bm6Enabled === "1" ? (s.bm6 || "--") : "off",
       toggle("bm6Enabled", "Use the BM6", "don't use the BM6 app") + stat("st-bm6", "Status", s.bm6) +
       wide('<div class="row">Monitor<span class="sub">blank finds it by name</span><input id="bm-mac" value="' + esc(settings.bm6Mac || "") + '" placeholder="BM6"></div>') +
@@ -2026,6 +2085,13 @@
     var tiles = document.querySelectorAll("#set-list [data-cat]");
     for (var t = 0; t < tiles.length; t++) tiles[t].onclick = function () { setCat = this.getAttribute("data-cat"); renderSettings(); pushFocus(); };
     opt("set-trips").onclick = function () { go("trips"); };
+    opt("slot-how").onclick = showSlotHow;
+    var sn = document.querySelectorAll("#set-list [data-sname]");
+    for (var si = 0; si < sn.length; si++) sn[si].onchange = function () {
+      var all = slotNames(); all[+this.getAttribute("data-sname")] = this.value.trim().replace(/\|/g, "/");
+      var v = all.every(function (x, i) { return x === SLOT_DEFAULT[i]; }) ? "" : all.join("|");
+      B.setSetting("mapSlotNames", v); settings.mapSlotNames = v;
+    };
     opt("upd-all").onclick = showReleases;
     opt("dragy-open").onclick = function (e) { e.stopPropagation(); openDragy(); };
     opt("dragy-check").onclick = function (e) { e.stopPropagation(); dragyCheck(); };
@@ -2155,6 +2221,8 @@
       if (ticks % 5 === 0 || !tuneShown) renderTune();
     } else if (current === "settings") {
       if (ticks % 5 === 0) renderUpdRow();
+      if ($("st-slotraw")) $("st-slotraw").textContent = slotRawText();
+      if ($("st-slot")) $("st-slot").textContent = snap.s.mapSlot || "--";
       // Only the status lines: rebuilding the list would drop focus from the address box.
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";
       if ($("st-ohat")) $("st-ohat").textContent = snap.s.ohAt || "--";
@@ -2188,6 +2256,10 @@
   buildModes();
   buildCars();
   startup();
+  (function () {
+    var st = document.querySelectorAll(".hdr .status");
+    for (var i = 0; i < st.length; i++) { var c = document.createElement("span"); c.className = "mslot"; st[i].insertBefore(c, st[i].firstChild); }
+  })();
   // Every list and tile grid pages sideways (the Car menu's tiles always fit).
   (function () {
     var ls = document.querySelectorAll(".screen .list, .screen .grid");
