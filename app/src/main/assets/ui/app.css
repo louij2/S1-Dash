@@ -272,8 +272,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .car-live .tl { transition: fill .08s; }
 .car-live.brake .tl { fill: #ff2236; filter: drop-shadow(0 0 3px #ff2236); }
 .car-live.haz .ind { animation: s1blink 1s steps(1) infinite; }
-.car-live .park { display: none; }
-.car-live.hand .park { display: inline; }
+.car-live .pbrake { display: none; }
+.car-live.hand .pbrake { display: inline; }
 @keyframes s1blink { 0% { fill: #ffa416; } 50% { fill: transparent; } }
 #intro { position: absolute; inset: 0; z-index: 50; background: radial-gradient(ellipse at 50% 55%, #17181a, #000 65%); display: flex; flex-direction: column; align-items: center; justify-content: center; animation: s1out .45s ease-in 1.85s forwards; }
 #intro[hidden] { display: none; }
@@ -290,7 +290,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .car-live.brake .lamp.f { opacity: 0; }
 .car-live.haz .lamp { background: radial-gradient(circle, rgba(255,190,60,.95) 0, rgba(255,160,20,.55) 28%, rgba(255,160,20,0) 68%); animation: s1lamp 1s steps(1) infinite; }
 @keyframes s1lamp { 0% { opacity: 1; } 50% { opacity: 0; } }
-.carphoto .park { position: absolute; left: 0; right: 0; top: -4px; text-align: center; color: #ff4a4a; font-size: 15px; font-weight: 600; }
+/* Parking brake: big, beside the rear wheel (bottom left of the photo), not on the roof */
+.carphoto .pbrake { position: absolute; left: 1%; bottom: 3%; width: 17%; filter: drop-shadow(0 0 6px rgba(255,30,45,.6)); }
+.carphoto .car-live.hand .pbrake { display: block; }
+.carphoto .pbrake svg { width: 100%; height: auto; display: block; }
 .marklights { position: relative; display: inline-block; cursor: crosshair; }
 .marklights img { max-width: 100%; max-height: 230px; display: block; }
 .marklights .spot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid #fff; background: rgba(255,40,55,.75); box-shadow: 0 0 6px #ff2236; }

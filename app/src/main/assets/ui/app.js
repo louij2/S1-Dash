@@ -1111,6 +1111,11 @@
    * Side view of an S1: a short, tall three-door hatch (3.98 m long, 2.47 m wheelbase, 1.42 m high),
    * with the A1 family's contrast roof arch from the A-pillar over the roof to the C-pillar. Front left.
    */
+  // The parking brake as the cluster shows it: a red P in a circle between two arcs, on a dark disc so it reads on any paint.
+  var PBRAKE_G = '<circle cx="24" cy="20" r="19.5" fill="rgba(0,0,0,.6)"/>' +
+    '<circle cx="24" cy="20" r="11.5" fill="none" stroke="#ff2b3a" stroke-width="3"/>' +
+    '<path d="M10.5 9.5A16 16 0 0 0 10.5 30.5M37.5 9.5A16 16 0 0 1 37.5 30.5" fill="none" stroke="#ff2b3a" stroke-width="3" stroke-linecap="round"/>' +
+    '<text x="24" y="26" text-anchor="middle" fill="#ff2b3a" font-size="17" font-weight="700" font-family="sans-serif">P</text>';
   function carSide(sheen) {
     var id = "c" + (carN++), paint = pick(PAINTS, settings.carPaint)[2], roofC = pick(ROOFS, settings.carRoof)[2];
     var body = "M26 128C21 122 20 112 24 104C26 98 30 94 40 90L120 74L176 30C182 26 188 25 196 25L300 24C318 24 330 30 338 40L356 62C366 68 372 74 373 86L374 118C374 124 372 128 368 128L348 128A33 33 0 0 0 282 128L133 128A33 33 0 0 0 67 128Z";
@@ -1145,7 +1150,7 @@
       '<rect x="352" y="125" width="14" height="4" rx="2" fill="#3a3c3f"/>' +
       wheel(100) + wheel(315) +
       (sheen ? '<g clip-path="url(#k' + id + ')"><rect class="sheen" x="0" y="0" width="140" height="150" fill="url(#s' + id + ')"/></g>' : "") +
-      '<text class="park" x="200" y="16" text-anchor="middle" fill="#ff4a4a" font-size="15" font-weight="600">(P)</text>' +
+      '<g class="pbrake" transform="translate(340,98) scale(1.2)">' + PBRAKE_G + "</g>" +
       "</svg>";
   }
   // The picture of your car: the built-in S1 photo (recoloured to your paint), your own photo
@@ -1220,7 +1225,7 @@
       var u = url.replace(/"/g, "%22");
       return '<div class="carphoto"><img alt="" src="' + u + '"><div class="car-live">' +
         photoLights().map(function (p) { return '<span class="lamp' + (p[2] === "f" ? " f" : "") + '" style="left:' + p[0] + "%;top:" + p[1] + '%"></span>'; }).join("") +
-        '<span class="park">(P)</span></div>' +
+        '<span class="pbrake"><svg viewBox="0 0 48 40">' + PBRAKE_G + "</svg></span></div>" +
         (sheen ? '<div class="sheen" style="-webkit-mask-image:url(&quot;' + u + '&quot;);mask-image:url(&quot;' + u + '&quot;)"></div>' : "") + "</div>";
     }
     if (mode === "own") cb(html(carPhotoUrl));
