@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -235,7 +235,7 @@
       cl.style.left = Math.round((W - 800) / 2) + "px";
     }
     if (current) pushFocus();
-    setTileWidth("eng-tiles", W >= 1300 ? "20%" : W >= 1000 ? "25%" : H >= 700 ? "33.33%" : "25%");
+    fitPages($(current));
   }
   // Enough columns that all the tiles fit, unless they'd get too narrow to read.
   function fitTiles(id, w, h) {
@@ -557,6 +557,62 @@
     "boostDev", "putSp", "lambdaSp", "lambdaDev", "torqueReq", "fpDiSp", "fpDiDev", "fpMpiSp", "fpMpiDev", "lpfpDuty",
     "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts"];
   var TILE_H = 72, TILE_MIN_W = 140;
+  // Engine data in pages of up to 16 tiles; the default set, and the driver's own (Edit) in the engPages setting.
+  var ENGINE_PAGES = [
+    ["Overview", ["boost", "map", "rpm", "pedal", "iat", "coolant", "oil", "timing", "knockAvg", "lambda", "afr", "wastegate", "ecuSpeed", "gear", "torque", "battery"]],
+    ["Boost and fuel", ["mapSp", "boostDev", "turbo", "put", "putSp", "lambdaSp", "lambdaDev", "stft", "ltft", "fpDi", "fpDiSp", "fpDiDev", "fpMpi", "fpMpiSp", "fpMpiDev", "lpfpDuty"]],
+    ["Knock and clutch", ["knock1", "knock2", "knock3", "knock4", "misfires", "torqueReq", "clutchSlip", "clutchLoad", "ambient"]],
+    ["Haldex and battery", ["hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "bmVolts", "bmSoc", "bmTemp"]]];
+  var ENG_PER_PAGE = 16, engEdit = false;
+  function engPages() {
+    try {
+      var p = JSON.parse(settings.engPages || "null");
+      if (p && p.length) return p.map(function (x) { return [String(x[0]), (x[1] || []).filter(function (k) { return TILE[k]; }).slice(0, ENG_PER_PAGE)]; });
+    } catch (e) {}
+    return ENGINE_PAGES.map(function (x) { return [x[0], x[1].slice()]; });
+  }
+  function saveEngPages(p) {
+    var v = JSON.stringify(p) === JSON.stringify(ENGINE_PAGES) ? "" : JSON.stringify(p);
+    B.setSetting("engPages", v); settings.engPages = v;
+  }
+  function buildEngine() {
+    var pages = engPages(), h = "";
+    pages.forEach(function (pg, pi) {
+      h += '<div class="epage">';
+      pg[1].forEach(function (k, ti) { h += '<div class="tile" data-k="' + k + '" data-slot="' + pi + ":" + ti + '"><div class="k">' + TILE[k][0] + '</div><div class="v">--</div></div>'; });
+      if (engEdit && pg[1].length < ENG_PER_PAGE) h += '<div class="tile add" data-slot="' + pi + ":" + pg[1].length + '"><div class="k">Add a value</div><div class="v">+</div></div>';
+      h += "</div>";
+    });
+    if (engEdit) h += '<div class="epage"><div class="tile add" data-slot="' + pages.length + ':0"><div class="k">New page</div><div class="v">+</div></div></div>';
+    var el = $("eng-tiles");
+    el.innerHTML = h;
+    pager(el, function (p) { engTitle(p); });
+    $("engine").className = $("engine").className.replace(/\s*editing\b/, "") + (engEdit ? " editing" : "");
+    var tiles = el.querySelectorAll("[data-slot]");
+    for (var i = 0; i < tiles.length; i++) tiles[i].onclick = function () { if (engEdit) pickEngTile(this.getAttribute("data-slot")); };
+    $("eng-edit").textContent = engEdit ? "Done" : "Edit";
+    $("eng-default").hidden = !engEdit;
+    pageFit(el); engTitle(el._pg.page);
+  }
+  function engTitle(p) { var pages = engPages(); $("eng-page").textContent = pages[p] ? pages[p][0] : "New page"; }
+  /** Choose what a tile shows: every engine, Haldex and battery value, or empty the tile. */
+  function pickEngTile(slot) {
+    var a = slot.split(":"), pi = +a[0], ti = +a[1], pages = engPages();
+    var cur = pages[pi] && pages[pi][1][ti];
+    var keys = ENGINE_KEYS.concat(Object.keys(TILE).filter(function (k) { return ENGINE_KEYS.indexOf(k) < 0; }));
+    var h = keys.map(function (k) { return '<span class="pick' + (k === cur ? " on" : "") + '" data-pk="' + k + '">' + esc(TILE[k][0]) + "</span>"; }).join("") +
+      (cur ? '<span class="pick clear" data-pk="">Empty this tile</span>' : "");
+    openModal(cur ? "Change “" + TILE[cur][0] + "”" : "Add a value", (pages[pi] ? pages[pi][0] : "New page") + ": pick what this tile shows.", h, null, null);
+    var els = document.querySelectorAll("#m-list [data-pk]");
+    for (var i = 0; i < els.length; i++) els[i].onclick = function () {
+      var k = this.getAttribute("data-pk");
+      if (!pages[pi]) pages.push(["Page " + (pi + 1), []]);
+      if (k) pages[pi][1][ti] = k; else pages[pi][1].splice(ti, 1);
+      pages = pages.filter(function (p) { return p[1].length; });
+      saveEngPages(pages); closeModal(); buildEngine();
+    };
+  }
+
   var PERF_KEYS = ["rpm", "iat", "knockAvg", "timing", "wastegate", "lambda", "clutchSlip", "clutchLoad", "hxLock", "hxClutchTemp", "ltft", "battery"];
 
   function buildTiles(id, keys) {
@@ -580,7 +636,7 @@
     return "";
   }
   function updateTiles(id) {
-    var t = $(id).children, v = snap.v;
+    var t = $(id).querySelectorAll(".tile[data-k]"), v = snap.v;
     for (var i = 0; i < t.length; i++) {
       var k = t[i].getAttribute("data-k"), def = TILE[k], x = v[k];
       t[i].className = "tile " + tileState(k, x);
@@ -603,6 +659,9 @@
     if (id === "battery") batShown = false;
     if (id === "trips") renderTrips();
     if (id === "settings") { setCat = null; renderSettings(); }
+    var pgs = $(id) ? $(id).querySelectorAll(".paged") : [];
+    for (var pi = 0; pi < pgs.length; pi++) pgs[pi]._pg.page = 0;
+    setTimeout(function () { fitPages($(id)); }, 0);
     if (id === "logger") renderLogger();
     if (id === "tune") tuneShown = "";
     pushFocus();
@@ -635,11 +694,79 @@
 
   // ---------- modal ----------
   var modalOk = null;
+  // ---------- pages you swipe across, instead of scrolling down ----------
+  // A long list flows into columns as wide as the list (CSS columns), shown one at a time: swipe sideways,
+  // tap a dot, or let the wheel/rotary focus walk onto the next page. Nothing scrolls up and down.
+  var PAGE_GAP = 40;
+  function pager(el, onPage) {
+    if (!el) return null;
+    if (el._pg) { if (onPage) el._pg.onPage = onPage; return el._pg; }
+    var pg = el._pg = { page: 0, n: 1, onPage: onPage || null, dots: document.createElement("div") };
+    el.classList.add("paged");
+    pg.dots.className = "pdots";
+    // On a screen the dots sit in the top bar right after the title; in a dialog, under its list.
+    var hdr = el.closest(".screen") && el.closest(".screen").querySelector(".hdr .title");
+    if (hdr && !el.closest(".modal")) hdr.insertAdjacentElement("afterend", pg.dots); else el.insertAdjacentElement("afterend", pg.dots);
+    pg.dots.onclick = function (e) { var i = Array.prototype.indexOf.call(pg.dots.children, e.target); if (i >= 0) pageTo(el, i); };
+    var sx = 0, sy = 0, down = false, moved = false;
+    el.addEventListener("pointerdown", function (e) { down = true; moved = false; sx = e.clientX; sy = e.clientY; });
+    el.addEventListener("pointermove", function (e) { if (down && Math.abs(e.clientX - sx) > 14) moved = true; });
+    el.addEventListener("pointerup", function (e) {
+      if (!down) return; down = false;
+      var dx = e.clientX - sx, dy = e.clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) pageTo(el, pg.page + (dx < 0 ? 1 : -1));
+    });
+    el.addEventListener("pointercancel", function () { down = false; });
+    // A swipe isn't a tap on the row it started on.
+    el.addEventListener("click", function (e) { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+    // Focus moved onto another page (wheel, rotary): settle on that page.
+    el.addEventListener("scroll", function () {
+      var w = el.clientWidth + PAGE_GAP, p = Math.round(el.scrollLeft / w);
+      if (p !== pg.page || Math.abs(el.scrollLeft - p * w) > 1) pageTo(el, p);
+    });
+    return pg;
+  }
+  function pageFit(el) {
+    var pg = el && el._pg;
+    if (!pg || !el.clientWidth) return;
+    if (el.style.columnWidth !== el.clientWidth + "px") { el.style.columnWidth = el.clientWidth + "px"; el.style.columnGap = PAGE_GAP + "px"; }
+    pg.n = Math.max(1, Math.round((el.scrollWidth + PAGE_GAP) / (el.clientWidth + PAGE_GAP)));
+    pageTo(el, Math.min(pg.page, pg.n - 1), true);
+  }
+  function pageTo(el, p, quiet) {
+    var pg = el._pg; if (!pg) return;
+    p = Math.max(0, Math.min(pg.n - 1, p));
+    var changed = p !== pg.page;
+    pg.page = p;
+    el.scrollLeft = p * (el.clientWidth + PAGE_GAP);
+    var h = "";
+    if (pg.n > 1) for (var i = 0; i < pg.n; i++) h += '<span' + (i === p ? ' class="on"' : "") + "></span>";
+    if (pg.dots.innerHTML !== h) pg.dots.innerHTML = h;
+    if (changed && pg.onPage) pg.onPage(p);
+    if (changed && !quiet && kfocus && !document.body.contains(kfocus)) kfocus = null;
+  }
+  /** Every pager on a screen (or in the open dialog): refit after its content changed. */
+  function fitPages(root) {
+    if (!root) return;
+    var els = root.querySelectorAll(".paged");
+    for (var i = 0; i < els.length; i++) pageFit(els[i]);
+  }
+  // The dialog's list pages only when it would be taller than the dialog allows.
+  function fitModalList() {
+    var el = $("m-list");
+    el.classList.remove("paged"); el.style.columnWidth = ""; el.style.height = ""; el.scrollLeft = 0;
+    if (el._pg) { el._pg.page = 0; el._pg.dots.innerHTML = ""; }
+    if (el.style.display === "none" || el.scrollHeight <= 252) return;
+    el.style.height = "250px";
+    pager(el); el.classList.add("paged"); pageFit(el);
+  }
+
   function openModal(title, text, listHtml, okLabel, onOk) {
     $("m-title").textContent = title; $("m-text").textContent = text || "";
     $("m-list").innerHTML = listHtml || ""; $("m-list").style.display = listHtml ? "block" : "none";
     $("m-ok").textContent = okLabel || "OK"; $("m-ok").style.display = onOk ? "block" : "none";
     modalOk = onOk; $("modal").className = "modal on";
+    fitModalList();
   }
   function closeModal() { $("modal").className = "modal"; modalOk = null; if (keyTester && B.keyProbe) B.keyProbe(false); keyTester = false; }
   $("m-cancel").onclick = closeModal;
@@ -1994,6 +2121,7 @@
 
   function renderScreens() {
     ticks++;
+    if (ticks % 10 === 5) fitPages($(current));
     renderCommon();
     renderLiveCars();
     promptCfg();
@@ -2055,7 +2183,18 @@
   buildModes();
   buildCars();
   startup();
-  buildTiles("eng-tiles", ENGINE_KEYS);
+  // Every list and tile grid pages sideways (the Car menu's tiles always fit).
+  (function () {
+    var ls = document.querySelectorAll(".screen .list, .screen .grid");
+    for (var i = 0; i < ls.length; i++) if (!ls[i].classList.contains("mgrid")) pager(ls[i]);
+  })();
+  buildEngine();
+  $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };
+  $("eng-default").onclick = function (e) {
+    e.stopPropagation();
+    openModal("Default engine pages?", "Puts back the four standard pages: Overview, Boost and fuel, Knock and clutch, Haldex and battery.", "", "Default",
+      function () { saveEngPages(ENGINE_PAGES); buildEngine(); });
+  };
   buildTiles("perf-tiles", PERF_KEYS);
   layout();
   window.addEventListener("resize", layout);
@@ -2071,7 +2210,7 @@
   // Touch keeps working; the highlight shows only after a key press.
   var kfocus = null, keyLog = [], keyTester = false, nativeKeys = false;
   var MAIN_SCREENS = ["perf", "awd", "engine", "sport"];
-  var FOCUSABLE = '.set-tile, .row[data-dslot], .row[data-cslot], .row[data-go], .row[data-set], .row[data-mode], .row[data-pkg], .row[data-mac], .row[id], .btn, .sk, .cp, [data-go], #m-ok, #m-cancel, #dialL, #dis, .dis .pg:not([hidden]) [data-mc], .tick';
+  var FOCUSABLE = '.editing .tile, .pick, .set-tile, .row[data-dslot], .row[data-cslot], .row[data-go], .row[data-set], .row[data-mode], .row[data-pkg], .row[data-mac], .row[id], .btn, .sk, .cp, [data-go], #m-ok, #m-cancel, #dialL, #dis, .dis .pg:not([hidden]) [data-mc], .tick';
   function modalOpen() { return $("modal").className.indexOf("on") >= 0; }
   function focusables() {
     var root = modalOpen() ? $("modal") : $(current);
@@ -2091,8 +2230,34 @@
   }
   function clearFocus() { setFocus(null); }
   /** Nearest focusable in a direction (dx, dy = -1/0/1), by distance along it plus twice the sideways offset. */
+  /** Is e on the page its pager shows now (not on a page off to the side)? */
+  function onShownPage(e) {
+    var p = e.closest && e.closest(".paged");
+    if (!p) return true;
+    var r = e.getBoundingClientRect(), q = p.getBoundingClientRect();
+    return r.right > q.left + 2 && r.left < q.right - 2;
+  }
+  /** Wheel/keys at the edge of a page: turn the page and land on its first (or last) item. */
+  function pageStep(d) {
+    var p = kfocus && kfocus.closest && kfocus.closest(".paged");
+    if (!p || !p._pg) return false;
+    var np = p._pg.page + d;
+    if (np < 0 || np >= p._pg.n) return false;
+    pageTo(p, np);
+    var mine = focusables().filter(function (e) { return p.contains(e) && onShownPage(e); });
+    if (mine.length) setFocus(d > 0 ? mine[0] : mine[mine.length - 1]);
+    return true;
+  }
+  /** Left/right with nothing to focus on that side (e.g. Engine data's tiles): turn the screen's page. */
+  function pageScreen(d) {
+    var p = $(current) && $(current).querySelector(".paged");
+    if (!p || !p._pg) return false;
+    var np = p._pg.page + d;
+    if (np < 0 || np >= p._pg.n) return false;
+    pageTo(p, np); return true;
+  }
   function moveFocus(dx, dy) {
-    var list = focusables();
+    var list = focusables().filter(onShownPage);
     if (!list.length) return false;
     if (!kfocus || list.indexOf(kfocus) < 0) { setFocus(list[0]); return true; }
     var a = kfocus.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2, best = null, bs = 1e9;
@@ -2104,6 +2269,9 @@
       var score = along + 2 * (dx ? Math.abs(ddy) : Math.abs(ddx));
       if (score < bs) { bs = score; best = e; }
     });
+    // Nothing further on this page in that direction: the next page of the same list, if there is one.
+    var sameList = best && kfocus.closest && kfocus.closest(".paged") && kfocus.closest(".paged").contains(best);
+    if ((!best || !sameList) && kfocus.closest && kfocus.closest(".paged") && pageStep(dx + dy > 0 ? 1 : -1)) return true;
     if (best) setFocus(best);
     return !!best;
   }
@@ -2115,7 +2283,9 @@
     setFocus(list[(i + d + list.length) % list.length]);
   }
   /** Left / right on a main screen with nothing further that way, or wheel next / previous: flip screens. */
-  window.flipScreen = function (d) {
+  window.flipScreen = function (d, screensOnly) {
+    // The wheel's next / previous turn a screen's pages first (Engine data's four), then go to the next screen.
+    if (!screensOnly && !modalOpen() && pageScreen(d)) return;
     var i = MAIN_SCREENS.indexOf(current);
     clearFocus();
     go(i < 0 ? "perf" : MAIN_SCREENS[(i + d + MAIN_SCREENS.length) % MAIN_SCREENS.length], true);
@@ -2155,8 +2325,11 @@
     else if (k === "ArrowUp") { if (!first) moveFocus(0, -1); else moveFocus(0, 0); }
     else if (k === "ArrowRight" || k === "ArrowLeft") {
       var d = k === "ArrowRight" ? 1 : -1;
-      if (first) moveFocus(0, 0);
-      else if (!moveFocus(d, 0) && !modalOpen() && MAIN_SCREENS.indexOf(current) >= 0) window.flipScreen(d);
+      var spg = !modalOpen() && $(current) && $(current).querySelector(".paged");
+      // Focus outside the screen's pages (or none there to focus, as on Engine data): left/right turns the page.
+      if (spg && spg._pg && spg._pg.n > 1 && !(kfocus && spg.contains(kfocus)) && pageScreen(d)) {}
+      else if (first) moveFocus(0, 0);
+      else if (!moveFocus(d, 0) && !(modalOpen() ? false : pageScreen(d)) && !modalOpen() && MAIN_SCREENS.indexOf(current) >= 0) window.flipScreen(d, true);
     }
     else if (k === "Tab") stepFocus(e.shiftKey ? -1 : 1);
     else if (k === "Enter" || k === " " || k === "Select") { if (kfocus) kfocus.click(); else moveFocus(0, 0); }

@@ -367,3 +367,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .set-page .row input { width: 240px; }
 .set-page .perm-list .row { min-height: 44px; }
 
+/* Pages you swipe across instead of scrolling (pager in app.js) */
+.paged { overflow: hidden !important; column-fill: auto; touch-action: pan-y pinch-zoom; }
+.paged .row, .paged .tile, .paged .bat-chart, .paged .bat-now, .paged .park, .paged .set-tiles, .paged .set-page, .paged .pick { break-inside: avoid; }
+.paged .bat-tabs { break-after: avoid; }
+.pdots { display: flex; gap: 9px; margin: 0 auto 0 18px; }
+.pdots:empty { display: none; }
+.pdots span { width: 10px; height: 10px; border-radius: 50%; background: #3a3d41; cursor: pointer; }
+.pdots span.on { background: var(--text); }
+.modal .pdots { position: static; transform: none; justify-content: center; margin: -4px 0 10px; }
+.modal .mlist.paged { max-height: none; }
+/* Engine data: pages of 4 x 4 tiles */
+.grid.epages { overflow: hidden; }
+.epage { height: 100%; display: flex; flex-wrap: wrap; align-content: flex-start; break-after: column; }
+.epage .tile { width: 25%; height: 25%; display: flex; flex-direction: column; justify-content: center; }
+.pgname { color: var(--text-dim); font-size: 20px; margin-left: 10px; }
+.pgname:not(:empty)::before { content: "· "; }
+.hbtn { padding: 3px 14px; border: 1px solid var(--line); border-radius: 3px; font-size: 17px; color: var(--text); cursor: pointer; }
+.hbtn[hidden] { display: none; }
+.hbtn:active { border-color: var(--red); background: var(--red-dark); }
+.editing .epage .tile { outline: 1px dashed #4a4d52; outline-offset: -4px; cursor: pointer; }
+.epage .tile.add .v { color: var(--text-faint); }
+.modal .pick { display: inline-block; width: calc(33.33% - 8px); margin: 0 8px 8px 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 3px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: top; cursor: pointer; }
+.modal .pick.on { border-color: var(--red); background: var(--red-dark); }
+.modal .pick.clear { color: var(--amber); }
+
