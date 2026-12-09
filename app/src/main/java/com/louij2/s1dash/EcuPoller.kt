@@ -39,6 +39,10 @@ class EcuPoller(
     private val backoff = Backoff()
     /** Unanswered reads in a row on the current connection. */
     private var misses = 0
+    /** Map slot (HSL 3E): the table is set once per connection, while stopped; then read about once a second. */
+    private var slotTable = false
+    private var slotFails = 0
+    private var slotAt = 0L
 
     /**
      * A read went unanswered. Ask again on the same connection a couple of times before
@@ -118,6 +122,7 @@ class EcuPoller(
                     }
                     transport = t
                     misses = 0
+                    slotTable = false; slotFails = 0
                     guard.reset()
                     multiOk = true
                     multiFails = 0
@@ -171,6 +176,7 @@ class EcuPoller(
                 }
                 misses = 0
                 backoff.reset()
+                readMapSlot(t)
                 if (System.currentTimeMillis() - lastDtcCount > 30_000L) {
                     lastDtcCount = System.currentTimeMillis()
                     readDtcCount(t)
@@ -187,6 +193,37 @@ class EcuPoller(
         transport = null
         DataHub.status.remove("simos")
         DataHub.dropEcuValues()
+    }
+
+    /**
+     * The switch patch's active slot and stalk-menu selection, through HSL's RAM logger (see MapSlot).
+     * Only on the BLE bridge (it carries the multi-frame table), only when switched on in Settings.
+     * The table goes in while the car is stopped; a refusal three times running means no HSL: give up
+     * on this connection and say so.
+     */
+    private fun readMapSlot(t: UdsTransport) {
+        if (DataHub.setting("mapSlot") != "1" || adapter != "bridge") { DataHub.status.remove("mapSlot"); return }
+        val now = System.currentTimeMillis()
+        if (now - slotAt < 1000 || slotFails >= 3) return
+        slotAt = now
+        if (!slotTable) {
+            val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
+            if (kmh == null || kmh > 1) { DataHub.status["mapSlot"] = "starts when the car is stopped"; return }
+            val req = MapSlot.table()
+            if (MapSlot.tableTaken(send(t, req, 800), req)) { slotTable = true; DataHub.status["mapSlot"] = "reading" }
+            else if (++slotFails >= 3) DataHub.status["mapSlot"] = "not available: the ECU has no HSL logger"
+            return
+        }
+        val v = MapSlot.parse(send(t, MapSlot.READ, 800))
+        if (v == null) {
+            if (++slotFails >= 3) { slotTable = false; slotFails = 0; DataHub.status["mapSlot"] = "lost, setting up again" }
+            return
+        }
+        slotFails = 0
+        DataHub.status["mapSlot"] = "reading"
+        DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw"), 4_000)
+        DataHub.put("mapSlotRaw", v.first.toDouble())
+        DataHub.put("mapMenuRaw", v.second.toDouble())
     }
 
     /** Waits as long as the ceiling needs, then sends. Every request to the ECU goes through here. */
