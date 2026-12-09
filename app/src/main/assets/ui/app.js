@@ -284,13 +284,17 @@
     return g;
   }
 
+  var badgeN = 0;   // each badge its own gradient id: a shared one would vanish while its first copy is hidden
   function s1Badge(x, y, k) {
+    var gid = "s1chrome" + (++badgeN);
     var S = "M37 3.3 H8.4 Q3.3 3.3 3.3 6.8 Q3.3 10.25 8.4 10.25 H28.6 Q33.7 10.25 33.7 13.7 Q33.7 17.2 28.6 17.2 H0";
     return '<g transform="translate(' + x + ',' + y + ') scale(' + k + ') skewX(-17)">' +
       '<rect x="0" y="0" width="36" height="34" fill="#e1182e" stroke="#fdfdfd" stroke-width="1.4"/>' +
-      '<g transform="translate(23,8.5)"><path d="' + S + '" fill="none" stroke="#5f6367" stroke-width="8"/>' +
-      '<path d="' + S + '" fill="none" stroke="#fbfbfb" stroke-width="6.6"/></g>' +
-      '<polygon transform="translate(66,8.5)" points="0,5.4 8.6,0 14,0 14,20.5 8.4,20.5 8.4,7.4 1.6,11" fill="#fbfbfb" stroke="#5f6367" stroke-width=".8" stroke-linejoin="round"/></g>';
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".48" stop-color="#e9ebee"/>' +
+        '<stop offset=".52" stop-color="#b9bdc2"/><stop offset="1" stop-color="#dfe2e5"/></linearGradient></defs>' +
+      '<g transform="translate(23,8.5)"><path d="' + S + '" fill="none" stroke="#0b0b0c" stroke-width="9.6" stroke-linejoin="round"/>' +
+      '<path d="' + S + '" fill="none" stroke="url(#' + gid + ')" stroke-width="6.2"/></g>' +
+      '<polygon transform="translate(66,8.5)" points="0,5.4 8.6,0 14,0 14,20.5 8.4,20.5 8.4,7.4 1.6,11" fill="url(#' + gid + ')" stroke="#0b0b0c" stroke-width="3.2" stroke-linejoin="round" paint-order="stroke"/></g>';
   }
 
   function metalSheen(id) {
@@ -1122,7 +1126,11 @@
     };
     draw();
   }
-  function badgeSvg() { return '<svg viewBox="-12 -3 112 42" width="112" height="42">' + s1Badge(0, 0, 1) + "</svg>"; }
+  function badgeSvg(sheen) {
+    return '<svg viewBox="-12 -3 112 42" width="112" height="42">' + s1Badge(0, 0, 1) +
+      (sheen ? '<g transform="skewX(-17)" clip-path="url(#s1clip)"><rect class="bsheen" x="-30" y="0" width="14" height="34" fill="url(#s1sheen)"/></g>' +
+        '<defs><clipPath id="s1clip"><rect x="0" y="0" width="36" height="34"/></clipPath><linearGradient id="s1sheen"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' : "") + "</svg>";
+  }
   // Live: brake lights, hazards, handbrake (OpenHaldex), on every car picture.
   function renderLiveCars() {
     var v = snap.v, cls = "car-live" + (v.hxBrake === 1 ? " brake" : "") + (v.hxHazard === 1 ? " haz" : "") + (v.hxHandbrake === 1 ? " hand" : "");
@@ -1140,21 +1148,18 @@
         '<rect class="ind" x="17" y="83" width="5" height="3" fill="transparent"/><rect class="ind" x="48" y="83" width="5" height="3" fill="transparent"/>');
     }
   }
-  // Start-up: your car slides in with a light sweep and the S1 badge, then the needles sweep, like the cluster at ignition.
+  // Start-up: the S1 badge on its own, a light sweep across it, then the needles sweep, like the cluster at ignition.
+  // (Your car lives on the Car page, where its picture can be changed.)
   var sweepAt = 0, SWEEP_MS = 1900;
   function startup() {
     var demoShot = /[?&]still/.test(location.search);
     if (settings.startupAnim === "1" && !demoShot) {
-      $("intro-badge").innerHTML = badgeSvg();
-      // Shown once the picture is ready (a paint other than Sepang Blue is applied once, then cached).
-      var skipped = false;
-      carPicture(true, function (h) {
-        if (skipped) return;
-        $("intro-car").innerHTML = h;
-        $("intro").hidden = false;
-        setTimeout(function () { $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }, 3150);
-      });
-      $("intro").onclick = function () { skipped = true; $("intro").hidden = true; };
+      $("intro-badge").innerHTML = badgeSvg(true);
+      $("intro").hidden = false;
+      var done = false;
+      function end() { if (done) return; done = true; $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }
+      setTimeout(end, 2300);
+      $("intro").onclick = end;
     } else if (settings.needleSweep === "1" && !demoShot) sweepAt = Date.now();
   }
   /** During the sweep the needles aim at the top of the scale, then back to the stop, then the readings. */
@@ -1972,7 +1977,7 @@
   function openSimos() {
     if (!B.openSimosTools()) openModal("SimosTools not installed", "Install SimosTools on this head unit to open it from here.", "", null, null);
   }
-  $("open-simos").onclick = openSimos;
+
   $("m-carplay").onclick = openCarPlay;
   // Back from Android's "draw over other apps" screen: show the new permission state.
   document.addEventListener("visibilitychange", function () { if (!document.hidden && current === "settings") renderSettings(); });

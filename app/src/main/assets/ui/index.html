@@ -8,25 +8,24 @@
 </head>
 <body>
 <div id="stage">
-  <div id="intro" hidden><div class="car" id="intro-car"></div><div class="mark" id="intro-badge"></div></div>
+  <div id="intro" hidden><div class="mark" id="intro-badge"></div></div>
 
   <!-- Car menu -->
   <section class="screen" id="menu">
     <div class="hdr"><div class="title">Car</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
-    <div class="list">
-      <div class="row alert" id="m-update" style="display:none"><span id="m-update-t"></span><span class="chev" style="margin-left:auto">›</span></div>
-      <div class="row" data-go="perf">Performance<span class="chev" style="margin-left:auto">›</span></div>
-      <div class="row" id="m-carplay" style="display:none">CarPlay<span class="val" id="m-cpname"></span><span class="chev">↗</span></div>
-      <div class="row" data-go="sport">Chrono<span class="val">laps, timers, g-force</span><span class="chev">›</span></div>
-      <div class="row" data-go="awd">All-wheel drive<span class="val" id="m-mode"></span><span class="chev">›</span></div>
-      <div class="row" data-go="engine">Engine data<span class="chev" style="margin-left:auto">›</span></div>
-      <div class="row" data-go="battery">Battery<span class="val" id="m-bat"></span><span class="chev">›</span></div>
-      <div class="row" data-go="trips">Trips and parking<span class="val" id="m-trips"></span><span class="chev">›</span></div>
-      <div class="row" data-go="faults">Fault memory<span class="val" id="m-dtc"></span><span class="chev">›</span></div>
-      <div class="row" data-go="logger">Data logger<span class="val" id="m-log"></span><span class="chev">›</span></div>
-      <div class="row" data-go="tune">ECU files<span class="val" id="m-tune"></span><span class="chev">›</span></div>
-      <div class="row" data-go="settings">Settings<span class="chev" style="margin-left:auto">›</span></div>
-      <div class="row" id="open-simos">Open SimosTools<span class="val">frees the dongle</span><span class="chev">↗</span></div>
+    <!-- Tiles, two to a line, so the whole menu fits beside the car without scrolling. Performance is the soft key. -->
+    <div class="list mgrid">
+      <div class="row alert" id="m-update" style="display:none"><span id="m-update-t"></span></div>
+      <div class="row" id="m-carplay" style="display:none">CarPlay ↗<span class="val" id="m-cpname"></span></div>
+      <div class="row" data-go="sport">Chrono<span class="val">laps, timers, g</span></div>
+      <div class="row" data-go="awd">All-wheel drive<span class="val" id="m-mode"></span></div>
+      <div class="row" data-go="engine">Engine data<span class="val">live ECU</span></div>
+      <div class="row" data-go="battery">Battery<span class="val" id="m-bat"></span></div>
+      <div class="row" data-go="trips">Trips, parking<span class="val" id="m-trips"></span></div>
+      <div class="row" data-go="faults">Fault memory<span class="val" id="m-dtc"></span></div>
+      <div class="row" data-go="logger">Data logger<span class="val" id="m-log"></span></div>
+      <div class="row" data-go="tune">ECU files<span class="val" id="m-tune"></span></div>
+      <div class="row" data-go="settings">Settings<span class="val"></span></div>
     </div>
     <!-- Your car, like the MMI's main menu: your paint, with brake lights and hazards live -->
     <div class="mycar" id="menu-car" data-go="awd"><div class="pic" id="menu-carpic"></div>
