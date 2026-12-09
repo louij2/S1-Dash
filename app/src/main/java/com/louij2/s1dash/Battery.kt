@@ -115,6 +115,47 @@ object Battery {
             if (bm != null && ecu != null) "the ECU says" else if (haldex != null) "OpenHaldex says" else "the ECU says"
     }
 
+    // ---------- history charts and verdicts (like the BM6 app's day / week / month views) ----------
+    data class Bucket(val from: Long, val min: Double?, val max: Double?, val avg: Double?, val starts: Int)
+
+    /** [n] equal time buckets from [from] to [to] (epoch s): min / max / mean volts and the sensor's start flags in each. */
+    fun buckets(samples: List<Sample>, from: Long, to: Long, n: Int): List<Bucket> {
+        val w = (to - from).toDouble() / n
+        val sums = Array(n) { DoubleArray(4) } // min, max, sum, count
+        val starts = IntArray(n)
+        for (b in sums) { b[0] = Double.MAX_VALUE; b[1] = -Double.MAX_VALUE }
+        for (s in samples) {
+            if (s.at < from || s.at >= to) continue
+            val i = ((s.at - from) / w).toInt().coerceIn(0, n - 1)
+            val b = sums[i]
+            b[0] = minOf(b[0], s.volts); b[1] = maxOf(b[1], s.volts); b[2] += s.volts; b[3] += 1.0
+            if (s.flags and 0x7 == 2) starts[i]++
+        }
+        return (0 until n).map { i ->
+            val b = sums[i]
+            if (b[3] == 0.0) Bucket(from + (i * w).toLong(), null, null, null, starts[i])
+            else Bucket(from + (i * w).toLong(), b[0], b[1], b[2] / b[3], starts[i])
+        }
+    }
+
+    /** A start's lowest voltage, judged the way battery testers do. */
+    fun crankVerdict(minVolts: Double): String = when {
+        minVolts >= 10.5 -> "good"
+        minVolts >= 9.6 -> "fair"
+        else -> "weak"
+    }
+
+    /** A charging-system test's three readings: idle with no load, idle with loads on, ~2,500 rpm with loads on. */
+    data class ChargeTest(val idle: Double, val loaded: Double, val revved: Double)
+
+    fun chargeVerdict(t: ChargeTest): Pair<String, String> = when {
+        t.idle > 14.8 || t.revved > 14.8 -> "high" to "Over 14.8 V: the regulator may be overcharging"
+        t.revved < 13.5 -> "low" to "Under 13.5 V at revs: the alternator or its belt isn't keeping up"
+        t.loaded < 13.0 -> "weak" to "Drops under 13.0 V with loads on: the alternator is struggling"
+        t.idle < 13.2 -> "low" to "Under 13.2 V at idle: charging is low"
+        else -> "good" to "Charging is normal"
+    }
+
     fun crankAlert(minVolts: Double): Alert? =
         if (minVolts < WEAK_CRANK_V) Alert("crank", 1, "Weak start: the battery fell to ${f(minVolts)} V while cranking") else null
 

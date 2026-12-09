@@ -28,6 +28,11 @@ class Bm6Test {
         Bm6.encrypt(Bm6.KEY, h("d1550200")) // unlock is fine to build (S1 Dash doesn't need it)
     }
 
+    @Test fun batteryTypeCommand() {
+        assertArrayEquals(h("d1550802"), Bm6.batteryType(Bm6.BATTERY_TYPES.getValue("agm")))
+        assertArrayEquals(h("d155080200000000000000000000000000".take(32)), Bm6.decrypt(Bm6.KEY, Bm6.encrypt(Bm6.KEY, Bm6.batteryType(2))))
+    }
+
     @Test fun bm7KeyDiffersInTheLastByte() {
         assertEquals(0x40, Bm6.KEY_BM7[15].toInt())
         assertEquals(Bm6.KEY.take(15), Bm6.KEY_BM7.take(15))
