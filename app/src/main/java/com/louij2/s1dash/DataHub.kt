@@ -77,6 +77,8 @@ object DataHub {
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
         "bm6Type" to "",              // battery type sent to the BM6: "" leaves it, lead | agm | lithium
+        "logServer" to "",            // s1-logs server for the log uploader (#947); set by pairing
+        "logTune" to "",              // optional tune label sent with each log
         "mapSlot" to "0",             // read the switch patch's map slot through HSL (3E); off for ECUs without the patch
         "mapSlotBase" to "0",         // the raw value for slot 1 (0 as the patch's code suggests)
         "mapSlotNames" to "",         // the six slot names, | separated; blank = the defaults
@@ -406,7 +408,7 @@ object DataHub {
                     }
                     if (out != null) {
                         out.write((now - t0).toString() + row + "\n")
-                        if (!on) { out.close(); out = null; recording = false }
+                        if (!on) { out.close(); out = null; recording = false; LogSync.kick(appContext) }
                     } else {
                         lead.addLast(now to row)
                         while (lead.isNotEmpty() && now - lead.first().first > LogTrigger.LEAD_MS) lead.removeFirst()
@@ -457,6 +459,7 @@ object DataHub {
             active = false
             thread?.interrupt()
             thread = null
+            LogSync.kick(appContext)   // sends it once it's settled and there's a network
         }
     }
 }

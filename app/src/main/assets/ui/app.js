@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -126,6 +126,11 @@
       updState: function () { return JSON.stringify(demoUpd); },
       updCheck: function () { demoUpd.status = "checking"; setTimeout(function () { demoUpd.status = "available"; demoUpd.latest = "0.1.22"; demoUpd.checkedAt = Date.now(); }, 800); },
       updDownload: function () { demoUpd.status = "downloading"; demoUpd.progress = 0; var iv = setInterval(function () { demoUpd.progress += 20; if (demoUpd.progress >= 100) { clearInterval(iv); demoUpd.status = "ready"; } }, 300); },
+      logState: function () { return JSON.stringify(demoLog); },
+      logSyncNow: function () { demoLog.running = true; demoLog.msg = "sending"; setTimeout(function () { demoLog.running = false; demoLog.pending = 0; demoLog.last = Date.now(); demoLog.msg = "sent 3"; }, 1500); },
+      logForget: function () { demoLog.paired = null; },
+      logPair: function (s, code, dev) { setTimeout(function () { if (code === "123456") { demoLog.paired = dev || "S1 Dash"; demoLog.server = s; demoLog.msg = "paired"; } window.logPairResult(code === "123456" ? "" : "Wrong or expired code: make a new one"); }, 600); },
+      logPickSimos: function () { demoLog.simos = "Documents/simostools"; setTimeout(function () { window.logSyncChanged(); }, 300); },
       updInstall: function () { return "This is the browser demo: nothing to install"; },
       updReleases: function () { setTimeout(function () { window.updReleasesResult(JSON.stringify({ current: "0.1.22", list: [
         { version: "0.1.23", date: "2026-12-09", newer: true, installed: false, notes: "• Settings in pages that fit the screen; Dragy in Chrono" },
@@ -1487,6 +1492,34 @@
     if (show) $("m-update-t").textContent = u.status === "ready" ? "Update v" + u.latest + " ready: install" : "Update v" + u.latest + " available";
   }
 
+  // ---------- logs to s1-logs (#947): pairing, SimosTools folder, sync ----------
+  var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null };
+  var logDevName = "S1 Dash";
+  function logState() { return parseOr("logState") || {}; }
+  function logLine(o) {
+    if (!o.paired) return o.server ? "not paired" : "off";
+    var h = [];
+    if (o.pending > 0) h.push(o.pending + " waiting");
+    if (o.last) h.push("last sent " + when(new Date(o.last).toISOString()));
+    if (o.running) h.push("sending…");
+    else if (o.msg && !/^sent|^all sent|^paired/.test(o.msg)) h.push(o.msg);
+    return h.join(" · ") || "all sent";
+  }
+  window.logPairResult = function (r) {
+    if (r) openModal("Not paired", r, "", null, null);
+    else { openModal("Paired", "Logs from this unit (and SimosTools', once its folder is picked) now go to s1-logs by themselves whenever there's internet.", "", null, null); }
+    if (current === "settings") renderSettings();
+  };
+  window.logSyncChanged = function () { if (current === "settings") renderSettings(); };
+  function logPair() {
+    var server = ($("log-server") && $("log-server").value.trim()) || settings.logServer;
+    var code = $("log-code") ? $("log-code").value.trim() : "";
+    if (!/^https?:\/\//.test(server || "")) { openModal("Server address", "Type the s1-logs address first, starting with https://", "", null, null); return; }
+    if (!/^\d{6}$/.test(code)) { openModal("Pairing code", "On the s1-logs website open Devices → Pair a device, and type the 6-digit code here.", "", null, null); return; }
+    openModal("Pairing…", "Asking " + server, "", null, null);
+    B.logPair(server, code, ($("log-device") && $("log-device").value.trim()) || "S1 Dash");
+  }
+
   // ---------- trips and where the car is parked ----------
   function distText(km) { return settings.unitSpeed === "mph" ? (km / 1.609344).toFixed(1) + " mi" : km.toFixed(1) + " km"; }
   function speedText(kmh) { return settings.unitSpeed === "mph" ? Math.round(kmh / 1.609344) + " mph" : Math.round(kmh) + " km/h"; }
@@ -1989,6 +2022,22 @@
       wide(stat("st-link", "Status", (s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : ""))) +
       wide(unitRow("autoLog", "Auto-record", [["off", "Off"], ["either", "Pedal or cruise"], ["pedal", "Pedal > 70 %"], ["cruise", "Cruise held"]])) + dragy);
 
+    if (typeof B.logState === "function") {
+      var lg = logState();
+      cat("logs", "Logs & upload", logLine(lg),
+        (lg.paired ?
+          wide('<div class="row">s1-logs<span class="val">' + esc(lg.server) + " · paired as " + esc(lg.paired) + '</span><span class="btn" id="log-forget">Unpair</span></div>') :
+          wide('<div class="row">s1-logs server<input id="log-server" value="' + esc(settings.logServer || lg.server || "") + '" placeholder="https://…"></div>') +
+          '<div class="row">Name<input id="log-device" value="' + esc(logDevName) + '" placeholder="S1 Dash"></div>' +
+          '<div class="row">Code<input id="log-code" inputmode="numeric" maxlength="6" placeholder="6 digits"><span class="btn" id="log-pair">Pair</span></div>') +
+        wide('<div class="row">SimosTools logs<span class="val">' + esc(lg.simos || "folder not picked") + '</span><span class="btn" id="log-simos">' + (lg.simos ? "Change…" : "Pick folder…") + "</span></div>") +
+        '<div class="row">Tune label<input id="log-tune" value="' + esc(settings.logTune || "") + '" placeholder="optional"></div>' +
+        '<div class="row" id="log-now">Sync now<span class="chev">↑</span></div>' +
+        wide(stat("st-logs", "Status", logLine(lg))) +
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">Logs stay on this unit (and in Documents/S1Dash/logs) and go up whenever there\'s internet: after each log, every 15 minutes, never over the OpenHaldex Wi-Fi. Pair with the code from the s1-logs website: Devices → Pair a device.</div>'),
+        lg.paired && /refused|pick it again/.test(lg.msg || ""));
+    }
+
     cat("controls", "Controls & CarPlay", canSwitch() ? (settings.carplayName || "CarPlay app not set") : "key tester",
       link("key-tester", "Key tester") +
       (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel ‹ › flips screens", "off = they skip tracks") : "") +
@@ -2087,6 +2136,13 @@
     for (var t = 0; t < tiles.length; t++) tiles[t].onclick = function () { setCat = this.getAttribute("data-cat"); renderSettings(); pushFocus(); };
     opt("set-trips").onclick = function () { go("trips"); };
     opt("slot-how").onclick = showSlotHow;
+    opt("log-pair").onclick = function (e) { e.stopPropagation(); logPair(); };
+    opt("log-forget").onclick = function (e) { e.stopPropagation(); openModal("Unpair?", "Logs stop going to s1-logs until it's paired again. Logs on this unit stay.", "", "Unpair", function () { B.logForget(); renderSettings(); }); };
+    opt("log-simos").onclick = function (e) { e.stopPropagation(); B.logPickSimos(); };
+    opt("log-now").onclick = function () { B.logSyncNow(); setTimeout(function () { if (current === "settings") renderSettings(); }, 800); };
+    if ($("log-server")) $("log-server").onchange = function () { var v = this.value.trim(); B.setSetting("logServer", v); settings.logServer = v; };
+    if ($("log-device")) $("log-device").onchange = function () { logDevName = this.value.trim() || "S1 Dash"; };
+    if ($("log-tune")) $("log-tune").onchange = function () { B.setSetting("logTune", this.value.trim()); settings.logTune = this.value.trim(); };
     var sn = document.querySelectorAll("#set-list [data-sname]");
     for (var si = 0; si < sn.length; si++) sn[si].onchange = function () {
       var all = slotNames(); all[+this.getAttribute("data-sname")] = this.value.trim().replace(/\|/g, "/");
@@ -2207,7 +2263,10 @@
       if (ticks % 10 === 0) renderMenuUpd();
       $("m-mode").textContent = snap.v.hxMode !== undefined ? MODES[snap.v.hxMode] : "";
       var t = dtcTotal(); $("m-dtc").textContent = t === null ? "" : t + " codes";
-      $("m-log").textContent = snap.logging ? "recording" : "";
+      if (ticks % 10 === 0 || snap.logging) {
+        var ls = typeof B.logState === "function" ? logState() : {};
+        $("m-log").textContent = snap.logging ? "recording" : !ls.paired ? "" : ls.running ? "sending…" : ls.pending > 0 ? ls.pending + " to send" : ls.last ? "sent " + when(new Date(ls.last).toISOString()).replace(/^.* /, "") : "";
+      }
       $("m-tune").textContent = snap.s.ecu === "paused for flash" ? "flashing" : "";
       $("m-bat").textContent = snap.v.bmVolts !== undefined ? snap.v.bmVolts.toFixed(2) + " V" : "";
       $("mc-mode").textContent = snap.v.hxMode !== undefined ? MODES[snap.v.hxMode] || "" : "";
@@ -2223,6 +2282,7 @@
     } else if (current === "settings") {
       if (ticks % 5 === 0) renderUpdRow();
       if ($("st-slotraw")) $("st-slotraw").textContent = slotRawText();
+      if ($("st-logs") && ticks % 10 === 0) $("st-logs").textContent = logLine(logState());
       if ($("st-slot")) $("st-slot").textContent = snap.s.mapSlot || "--";
       // Only the status lines: rebuilding the list would drop focus from the address box.
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";

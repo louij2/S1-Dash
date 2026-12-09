@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         DataHub.init(this)
+        LogSync.schedule(this)
         CalFlash.init(this)
 
         web = WebView(this)
@@ -100,6 +101,10 @@ class MainActivity : Activity() {
         val uri = data?.data
         if (resultCode == RESULT_OK && uri != null && requestCode in PICK_SLOT until PICK_SLOT + CalFlash.SLOTS) {
             Thread({ CalFlash.addFile(requestCode - PICK_SLOT, uri) }, "cal-add").start()
+        }
+        if (requestCode == PICK_SIMOS && resultCode == RESULT_OK && uri != null) {
+            LogSync.setSimosFolder(this, uri)
+            web.evaluateJavascript("window.logSyncChanged && window.logSyncChanged()", null)
         }
         if (requestCode == PICK_PHOTO && resultCode == RESULT_OK && uri != null) {
             Thread({
@@ -275,6 +280,24 @@ class MainActivity : Activity() {
                 runOnUiThread { web.evaluateJavascript("window.dragyResult && window.dragyResult(" + JSONObject.quote(r) + ")", null) }
             }, "s1-dragy-check").start()
         }
+        // Log uploader to s1-logs (#947 / #946)
+        @JavascriptInterface fun logState(): String = LogSync.stateJson(this@MainActivity)
+        @JavascriptInterface fun logSyncNow() { LogSync.kick(this@MainActivity); Thread({ LogSync.sync(this@MainActivity) }, "s1-logsync").start() }
+        @JavascriptInterface fun logForget() = LogSync.forget(this@MainActivity)
+        /** Pairs in the background; the result ("" or why not) arrives in window.logPairResult(text). */
+        @JavascriptInterface fun logPair(server: String, code: String, device: String) {
+            Thread({
+                val r = LogSync.pair(this@MainActivity, server, code, device)
+                runOnUiThread { web.evaluateJavascript("window.logPairResult && window.logPairResult(" + JSONObject.quote(r) + ")", null) }
+            }, "s1-logpair").start()
+        }
+        /** Android's folder picker, starting at Documents/simostools. */
+        @JavascriptInterface fun logPickSimos() = runOnUiThread {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            if (android.os.Build.VERSION.SDK_INT >= 26) i.putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,
+                android.net.Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments%2Fsimostools"))
+            try { @Suppress("DEPRECATION") startActivityForResult(i, PICK_SIMOS) } catch (_: Exception) {}
+        }
         @JavascriptInterface fun updState(): String = Updater.json(this@MainActivity)
         @JavascriptInterface fun updCheck() = Updater.check(this@MainActivity)
         @JavascriptInterface fun updDownload() = Updater.download(this@MainActivity)
@@ -339,6 +362,7 @@ class MainActivity : Activity() {
 
 private const val PICK_SLOT = 100
 private const val PICK_PHOTO = 90
+private const val PICK_SIMOS = 91
 private const val OWNER = "screen"
 
 object BuildConfigInfo {
