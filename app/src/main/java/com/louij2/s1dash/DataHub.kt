@@ -77,6 +77,7 @@ object DataHub {
         "bm6Enabled" to "1",          // Leagend BM6 battery monitor over BLE: searched for by name unless bm6Mac is set
         "bm6Mac" to "",
         "bm6Type" to "",              // battery type sent to the BM6: "" leaves it, lead | agm | lithium
+        "menuStyle" to "tiles",       // Car page: "tiles" (Classic) or "ring" (the menu round the car)
         "logServer" to "",            // s1-logs server for the log uploader (#947); set by pairing
         "logTune" to "",              // optional tune label sent with each log
         "mapSlot" to "0",             // read the switch patch's map slot through HSL (3E); off for ECUs without the patch

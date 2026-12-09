@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -1327,6 +1327,103 @@
     var els = document.querySelectorAll(".car-live");
     for (var i = 0; i < els.length; i++) if (els[i].getAttribute("class") !== cls) els[i].setAttribute("class", cls);
   }
+  // ---------- Car page "Ring" style: your car in the middle, the menu round it, like the MMI's Car page ----------
+  // A tap opens an item. Turning the knob (left/right keys, the wheel later) or dragging sideways moves the
+  // highlight round the ring, and pressing opens it. Items and live values come from the Classic tiles, so the
+  // two styles never differ in what they offer. Settings › Your car › Car page switches between them.
+  var RING_ICON = {
+    sport: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-3M12 5V3M9 3h6"/>',
+    awd: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M8.5 18h7M12 6v12"/>',
+    engine: '<path d="M4 10h3l2-2h6l2 2h2v6h-2l-2 2H9l-2-2H4z"/><path d="M2 12h2M20 13h2"/>',
+    battery: '<rect x="3" y="7" width="18" height="12" rx="1.5"/><path d="M7 7V5M17 7V5M7 13h3M15.5 11.5v3M14 13h3"/>',
+    trips: '<path d="M12 21s-6-6.2-6-11a6 6 0 0 1 12 0c0 4.8-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>',
+    faults: '<path d="M3 9h2V7h7v2h3l2 2h2V9h2v7h-2v-2h-2v4h-4l-2 2H6l-1-2H3v-3H1v-3h2z"/>',
+    logger: '<path d="M4 18l5-6 4 3 7-9"/><path d="M4 4v16h16"/>',
+    tune: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
+    carplay: '<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M10 9.5v5l4-2.5z"/>',
+    update: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
+  };
+  var ringSel = 0, ringItems = [], ringSig = "";
+  function ringRows() { return Array.prototype.slice.call(document.querySelectorAll("#menu .mgrid .row")).filter(function (e) { return e.style.display !== "none"; }); }
+  function ringSigOf(rows) { return rows.map(function (e) { return e.id || e.getAttribute("data-go"); }).join(","); }
+  function ringMode() { return settings.menuStyle === "ring"; }
+  function buildRing() {
+    var menu = $("menu"), on = ringMode();
+    menu.className = menu.className.replace(/\s*ringmenu\b/, "") + (on ? " ringmenu" : "");
+    if (!on) return;
+    if (!$("menu-ring")) {
+      var r = document.createElement("div"); r.id = "menu-ring"; r.className = "ring";
+      r.innerHTML = '<svg class="track"></svg><div class="ring-cap" id="ring-cap"><b></b><span></span></div>';
+      menu.appendChild(r);
+      ringDrag(r);
+    }
+    var rows = ringRows();
+    ringSig = ringSigOf(rows);
+    ringItems = rows.map(function (e) {
+      var key = e.getAttribute("data-go") || (e.id === "m-carplay" ? "carplay" : e.id === "m-update" ? "update" : "");
+      return { row: e, key: key, label: key === "update" ? "Update" : e.firstChild.textContent.replace(/ ↗$/, "").trim() };
+    });
+    if (ringSel >= ringItems.length) ringSel = 0;
+    var m = /[?&]ringSel=(\w+)/.exec(location.search);
+    if (m) ringItems.forEach(function (it, i) { if (it.key === m[1]) ringSel = i; });
+    var r2 = $("menu-ring");
+    Array.prototype.slice.call(r2.querySelectorAll(".ritem")).forEach(function (x) { x.remove(); });
+    ringItems.forEach(function (it, i) {
+      var d = document.createElement("div"); d.className = "ritem"; d.setAttribute("data-ri", i);
+      d.innerHTML = '<span class="ico"><svg viewBox="0 0 24 24">' + (RING_ICON[it.key] || '<circle cx="12" cy="12" r="6"/>') + '</svg></span><span class="lab">' + esc(it.label) + '</span><span class="rv"></span>';
+      d.onclick = function () { ringSel = i; renderRing(); it.row.click(); };
+      r2.appendChild(d);
+      it.el = d;
+    });
+    renderRing();
+  }
+  /** Places the items on an ellipse round the car (wider screens get a wider ring), highlights the selected one. */
+  function renderRing() {
+    if (!ringMode()) return;
+    if (ringSigOf(ringRows()) !== ringSig) { buildRing(); return; }
+    if (!ringItems.length) return;
+    var top = 64, bottom = H - 46, n = ringItems.length, cx = W / 2, cy = (top + bottom) / 2 + 2;
+    var rx = Math.min(W / 2 - 70, 330 + Math.max(0, W - 800) * 0.35), ry = (bottom - top) / 2 - 40;
+    // Clockwise from the top; the bottom centre stays free for the name under the car.
+    var a0 = n % 2 ? -Math.PI / 2 : -Math.PI / 2 - Math.PI / n, step = 2 * Math.PI / n;
+    var carW = Math.min(260, 220 + Math.max(0, W - 800) * 0.1), carH = carW * 0.5;
+    var svg = $("menu-ring").querySelector(".track");
+    svg.setAttribute("width", W); svg.setAttribute("height", H);
+    var selA = 0;
+    ringItems.forEach(function (it, i) {
+      var a = a0 + i * step, x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
+      it.el.style.left = (x - 66).toFixed(0) + "px"; it.el.style.top = (y - 34).toFixed(0) + "px";
+      it.el.className = "ritem" + (i === ringSel ? " sel" : "") + (it.key === "update" ? " upd" : "");
+      var v = it.row.querySelector(".val"); it.el.lastChild.textContent = it.key === "update" ? $("m-update-t").textContent.replace(/^Update /, "") : v ? v.textContent : "";
+      if (i === ringSel) selA = a;
+    });
+    function pt(a) { return (cx + rx * Math.cos(a)).toFixed(1) + " " + (cy + ry * Math.sin(a)).toFixed(1); }
+    // The track, and a red pointer at the selected item like the MMI knob's.
+    svg.innerHTML = '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" class="tr"/>' +
+      '<path class="ptr" d="M' + pt(selA - 0.2) + " A" + rx + " " + ry + " 0 0 1 " + pt(selA + 0.2) + '"/>';
+    var it = ringItems[ringSel], cap = $("ring-cap"), car = $("menu-car");
+    cap.firstChild.textContent = it.label;
+    cap.lastChild.textContent = it.el.lastChild.textContent;
+    car.style.width = carW + "px";
+    var carTop = cy - carH * 0.5 - 24;
+    car.style.left = (cx - carW / 2) + "px"; car.style.top = carTop + "px";
+    cap.style.width = (carW + 60) + "px"; cap.style.left = (cx - carW / 2 - 30) + "px"; cap.style.top = (carTop + carH + 14) + "px";
+  }
+  function ringTurn(d) { if (!ringItems.length) return false; ringSel = (ringSel + d + ringItems.length) % ringItems.length; renderRing(); return true; }
+  /** Drag round the ring like turning the knob: every 45 px sideways is one step. */
+  function ringDrag(el) {
+    var sx = null, moved = false;
+    el.addEventListener("pointerdown", function (e) { sx = e.clientX; moved = false; });
+    el.addEventListener("pointermove", function (e) {
+      if (sx === null) return;
+      var d = e.clientX - sx;
+      if (Math.abs(d) >= 45) { ringTurn(d > 0 ? 1 : -1); sx = e.clientX; moved = true; }
+    });
+    el.addEventListener("pointerup", function () { sx = null; });
+    el.addEventListener("click", function (e) { if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  }
+
   function buildCars() {
     carPicture(false, function (h) { $("menu-carpic").innerHTML = h; renderLiveCars(); });
     // The centre display's top view gets tail lights and indicator corners.
@@ -1964,6 +2061,7 @@
       }).join(""));
 
     cat("car", "Your car", picMode() === "own" ? "your photo" : pick(PAINTS, settings.carPaint)[1],
+      wide(unitRow("menuStyle", "Car page", [["tiles", "Classic"], ["ring", "Ring round the car"]])) +
       wide(unitRow("carPicture", "Picture", [["photo", "S1 photo"], ["own", "Your photo"], ["drawn", "Drawing"]])) +
       (picMode() === "own" ? wide('<div class="row">Your photo<span class="val"></span><span class="btn" id="photo-pick">Change…</span><span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span></div>') :
         wide('<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>')) +
@@ -2110,7 +2208,7 @@
       e.stopPropagation();
       var k = this.getAttribute("data-unit"), val = this.getAttribute("data-uval");
       if (k === "carPicture" && val === "own" && !carPhotoUrl) { pickPhoto(); return; }
-      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); renderSettings();
+      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); if (k === "menuStyle") buildRing(); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
@@ -2260,6 +2358,7 @@
     else if (current === "battery") { if (ticks % 50 === 0 || !batShown) renderBattery(); else renderBatteryNow(); }
     else if (current === "engine") { updateTiles("eng-tiles"); $("eng-status").textContent = snap.s.ecuRate ? "ECU " + snap.s.ecuRate + " updates/s" : "ECU: " + (snap.s.ecu || "--"); }
     else if (current === "menu") {
+      if (ringMode() && ticks % 5 === 0) renderRing();
       if (ticks % 10 === 0) renderMenuUpd();
       $("m-mode").textContent = snap.v.hxMode !== undefined ? MODES[snap.v.hxMode] : "";
       var t = dtcTotal(); $("m-dtc").textContent = t === null ? "" : t + " codes";
@@ -2326,6 +2425,7 @@
     var ls = document.querySelectorAll(".screen .list, .screen .grid");
     for (var i = 0; i < ls.length; i++) if (!ls[i].classList.contains("mgrid")) pager(ls[i]);
   })();
+  setTimeout(buildRing, 0);
   buildEngine();
   $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };
   $("eng-default").onclick = function (e) {
@@ -2459,6 +2559,10 @@
     var t = e.target && e.target.tagName;
     if (t === "INPUT" || t === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
     var k = e.key, handled = true, first = !kfocus;
+    if (current === "menu" && ringMode() && !modalOpen() && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown" || k === "Enter")) {
+      if (k === "Enter") ringItems[ringSel].row.click(); else ringTurn(k === "ArrowRight" || k === "ArrowDown" ? 1 : -1);
+      e.preventDefault(); return;
+    }
     if (k === "ArrowDown") { if (!first) moveFocus(0, 1); else moveFocus(0, 0); }
     else if (k === "ArrowUp") { if (!first) moveFocus(0, -1); else moveFocus(0, 0); }
     else if (k === "ArrowRight" || k === "ArrowLeft") {

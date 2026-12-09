@@ -404,3 +404,27 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 @keyframes slotpulse { 50% { opacity: .45; } }
 @keyframes slotflash { 50% { opacity: 0; } }   /* five blinks, like the engine light's confirm */
 
+/* Car page as a ring round the car (menuStyle "ring") */
+#menu.ringmenu .mgrid { display: none !important; }
+#menu .ring { display: none; }
+#menu.ringmenu .ring { display: block; position: absolute; inset: 0; }
+#menu.ringmenu .mycar { right: auto; z-index: 2; pointer-events: none; }
+#menu.ringmenu .mycar .chips { display: none; }
+.ring .track { position: absolute; left: 0; top: 0; pointer-events: none; }
+.ring .track .tr { fill: none; stroke: #26282c; stroke-width: 2; }
+.ring .track .ptr { fill: none; stroke: var(--red); stroke-width: 4; stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(220,20,45,.7)); }
+.ritem { position: absolute; width: 132px; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; z-index: 3; }
+.ritem .ico { width: 54px; height: 54px; border-radius: 50%; border: 1.5px solid #4a4d52; background: radial-gradient(circle at 50% 35%, #26282c, #121315); display: flex; align-items: center; justify-content: center; }
+.ritem .ico svg { width: 30px; height: 30px; fill: none; stroke: #c9ccd0; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ritem .lab { font-size: 18px; color: var(--text-dim); white-space: nowrap; }
+.ritem .rv { font-size: 14px; color: var(--text-faint); white-space: nowrap; max-width: 132px; overflow: hidden; text-overflow: ellipsis; min-height: 14px; }
+.ritem.sel .ico { border-color: var(--red); background: radial-gradient(circle at 50% 35%, #7a0c18, #3a060c); box-shadow: 0 0 12px rgba(220,20,45,.55); }
+.ritem.sel .ico svg { stroke: #fff; }
+.ritem.sel .lab { color: var(--text); font-weight: 600; }
+.ritem.sel .rv { color: var(--text-dim); }
+.ring-cap { position: absolute; width: 300px; text-align: center; z-index: 2; pointer-events: none; }
+.ring-cap b { display: block; font-size: 26px; font-weight: 400; }
+.ring-cap span { display: block; font-size: 16px; color: var(--text-dim); min-height: 20px; }
+.ritem.upd .ico { border-color: var(--amber); } .ritem.upd .lab, .ritem.upd .rv { color: var(--amber); }
+.ring-cap b { font-size: 24px; }
+
