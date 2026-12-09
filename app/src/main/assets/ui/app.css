@@ -258,6 +258,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 
 /* Your car: menu picture, start-up, live lights */
 #menu .list { right: 372px; }
+#menu .mgrid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(0, 1fr); gap: 8px; overflow: hidden; padding-top: 2px; }
+#menu .mgrid .row { flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 0; min-width: 0; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 4px; font-size: 21px; white-space: nowrap; }
+#menu .mgrid .row .val { margin-left: 0; font-size: 15px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+#menu .mgrid .row .val:empty::before { content: "\00a0"; }
+#menu .mgrid #m-update { grid-column: 1 / -1; flex-direction: row; align-items: center; border-color: var(--amber); }
 .mycar { position: absolute; right: 22px; top: 86px; width: 336px; cursor: pointer; }
 .mycar .pic svg { width: 100%; height: auto; display: block; }
 #intro .car svg { height: auto; }
@@ -269,7 +275,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .car-live .park { display: none; }
 .car-live.hand .park { display: inline; }
 @keyframes s1blink { 0% { fill: #ffa416; } 50% { fill: transparent; } }
-#intro { position: absolute; inset: 0; z-index: 50; background: radial-gradient(ellipse at 50% 60%, #1a1b1d, #000 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; animation: s1out .5s ease-in 2.6s forwards; }
+#intro { position: absolute; inset: 0; z-index: 50; background: radial-gradient(ellipse at 50% 55%, #17181a, #000 65%); display: flex; flex-direction: column; align-items: center; justify-content: center; animation: s1out .45s ease-in 1.85s forwards; }
 #intro[hidden] { display: none; }
 /* Your own photo: lamps are the marked light spots */
 .carphoto { position: relative; }
@@ -291,8 +297,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #intro .car { width: 72%; max-width: 640px; animation: s1in 1s cubic-bezier(.2,.7,.2,1) both; }
 #intro .car svg { width: 100%; height: auto; display: block; }
 #intro .sheen { animation: s1sheen 1.1s ease-in-out .7s both; }
-#intro .mark { margin-top: 18px; height: 40px; opacity: 0; animation: s1fade .6s ease-out 1.2s forwards; }
-#intro .mark svg { height: 40px; width: 107px; display: block; }
+#intro .mark { opacity: 0; animation: s1badge .7s cubic-bezier(.2,.7,.2,1) .15s forwards; }
+#intro .mark svg { height: 120px; width: 320px; display: block; }
+#intro .bsheen { animation: s1bsheen .9s ease-in-out .7s both; }
+@keyframes s1badge { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes s1bsheen { from { transform: translateX(0); } to { transform: translateX(120px); } }
 @keyframes s1in { from { transform: translateX(14%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes s1sheen { from { transform: translateX(-120%); } to { transform: translateX(120%); } }
 @keyframes s1fade { to { opacity: 1; } }
