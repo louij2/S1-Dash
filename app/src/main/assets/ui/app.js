@@ -717,7 +717,8 @@
     el.addEventListener("pointerup", function (e) {
       if (!down) return; down = false;
       var dx = e.clientX - sx, dy = e.clientY - sy;
-      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) pageTo(el, pg.page + (dx < 0 ? 1 : -1));
+      // A carousel: past the last page comes the first again, and back from the first goes to the last.
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.2) pageTo(el, (pg.page + (dx < 0 ? 1 : -1) + pg.n) % pg.n);
     });
     el.addEventListener("pointercancel", function () { down = false; });
     // A swipe isn't a tap on the row it started on.
