@@ -1118,7 +1118,7 @@
       '<div class="t"><span>' + esc(refLabel) + "</span><span>" + Math.min.apply(null, vals).toFixed(2) + " – " + Math.max.apply(null, vals).toFixed(2) + " V</span></div>";
   }
   // Minutes under an hour (35 min was rounding up to "1 h ago"), then hours, then days.
-  function ago(sec) { if (sec < 3600) return Math.max(0, Math.round(sec / 60)) + " min ago"; var h = Math.round(sec / 3600); return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago"; }
+  function ago(sec) { if (sec < 3600) return Math.min(59, Math.max(0, Math.round(sec / 60))) + " min ago"; var h = Math.round(sec / 3600); return h < 48 ? h + " h ago" : Math.round(h / 24) + " days ago"; }
   function hrs(sec) { var m = Math.round(sec / 60); return Math.floor(m / 60) + " h " + pad2(m % 60) + " min"; }
   function renderBatteryNow() {
     var v = snap.v, el = $("bat-now");
