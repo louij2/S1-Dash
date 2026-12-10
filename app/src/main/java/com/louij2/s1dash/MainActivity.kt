@@ -285,6 +285,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun logSyncNow() { LogSync.kick(this@MainActivity); Thread({ LogSync.sync(this@MainActivity) }, "s1-logsync").start() }
         @JavascriptInterface fun logForget() = LogSync.forget(this@MainActivity)
         @JavascriptInterface fun trackState(): String = TrackSender.stateJson()
+        @JavascriptInterface fun trackerScreen(): String { TrackSender.refreshOthers(); return TrackSender.screenJson() }
         @JavascriptInterface fun smsState(): String = SmsReceiver.stateJson(this@MainActivity)
         @JavascriptInterface fun setSmsPin(pin: String): String = SmsReceiver.setPin(pin)
         /** Pairs in the background; the result ("" or why not) arrives in window.logPairResult(text). */

@@ -352,6 +352,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .trk svg { width: 100%; height: 260px; display: block; }
 .trk .line { fill: none; stroke: var(--red); stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .trk .a { fill: #4fce83; } .trk .b { fill: var(--red); }
+.trk.mini svg { height: 150px; }
+.trk .pk { fill: #4f8ff7; } .trk .ot { fill: #f0a030; } .trk text { fill: var(--fg, #ddd); font: 600 14px system-ui, sans-serif; }
 
 /* Settings: a page list, then pages that fit the screen (two rows to a line, .wide takes the line) */
 .set-tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 76px; gap: 8px; padding-top: 2px; }
