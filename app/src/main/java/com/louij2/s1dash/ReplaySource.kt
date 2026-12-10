@@ -18,7 +18,7 @@ import org.json.JSONObject
  */
 object Replay {
     private const val TICK_MS = 50L
-    private const val MAX_BYTES = 64L * 1024 * 1024
+    private const val MAX_BYTES = 32L * 1024 * 1024   // about 3 h of an S1 Dash log; more won't fit a head unit's memory
 
     @Volatile private var log: ReplayLog? = null
     @Volatile private var clock: ReplayClock? = null
