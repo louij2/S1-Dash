@@ -359,6 +359,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .set-tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 64px; gap: 6px; padding-top: 2px; }
 .set-tile { border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; min-width: 0; }
 .set-tile b { font-weight: 400; font-size: 21px; }
+.set-tiles.four { grid-template-columns: repeat(4, 1fr); grid-auto-rows: 78px; }
+.set-tiles.four .set-tile { padding: 8px 12px; }
+.set-tiles.four .set-tile b { font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-tile span { color: var(--text-dim); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-tile.alert { border-color: var(--amber); } .set-tile.alert span { color: var(--amber); }
 .set-tile:active { border-color: var(--red); background: var(--red-dark); }
@@ -441,3 +444,29 @@ body.rhd .sk.br::before { right: auto; left: 0; border-width: 0 0 1px 1px; }
 /* Logger rows: keep the label on one line, let the value wrap (Tbox 766 px: "SimosTools logs" broke in two). */
 #lg-simos, #lg-sync { white-space: nowrap; }
 #lg-simos .val, #lg-sync .val { white-space: normal; padding-left: 16px; }
+
+/* Tyres (#982): the car from above with a card at each corner */
+.tyres { position: absolute; left: 28px; right: 336px; top: 74px; bottom: 56px; max-width: 560px; }
+.tyres .tcar { position: absolute; left: 50%; top: 50%; width: 112px; height: 234px; margin: -117px 0 0 -56px; }
+.tcar .body { fill: #16181b; stroke: #5c6066; stroke-width: 1.5; }
+.tcar .glass { fill: #24272b; stroke: #3a3d41; stroke-width: 1; }
+.tcar .whl { fill: #3a3d41; stroke: #9a9ea3; stroke-width: 1.2; }
+.tcar .whl.ok { fill: #1e5a36; stroke: #4fce83; }
+.tcar .whl.warn { fill: #6a4a0c; stroke: var(--amber); }
+.tcar .whl.alarm { fill: #6a0c18; stroke: #ff6b7d; }
+.tw { position: absolute; width: calc(50% - 76px); height: 164px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+.tw.fl, .tw.fr { top: 0; } .tw.rl, .tw.rr { bottom: 0; }
+.tw.fl, .tw.rl { left: 0; } .tw.fr, .tw.rr { right: 0; text-align: right; }
+.tw .pos { color: var(--text-dim); font-size: 16px; letter-spacing: .03em; }
+.tw .p { font-size: 44px; font-weight: 300; line-height: 1.1; white-space: nowrap; }
+.tw .p small { font-size: 18px; color: var(--text-dim); margin-left: 5px; }
+.tw .t { font-size: 22px; }
+.tw .age { font-size: 15px; color: var(--text-dim); min-height: 18px; }
+.tw .flg { font-size: 14px; color: var(--text-faint); }
+.tw .flg div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tw .flg .note { color: var(--amber); }
+.tw.warn { border-color: var(--amber); } .tw.warn .p { color: var(--amber); }
+.tw.alarm { border-color: #ff6b7d; background: rgba(209,16,42,.12); } .tw.alarm .p { color: #ff6b7d; }
+.ty-alerts { margin-top: 8px; }
+.ty-alerts .row { min-height: 0; padding: 6px 0; font-size: 17px; line-height: 1.25; white-space: normal; }
+.ty-alerts .row.alarm { color: #ff6b7d; }

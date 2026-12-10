@@ -21,6 +21,7 @@
       <div class="row" data-go="awd">All-wheel drive<span class="val" id="m-mode"></span></div>
       <div class="row" data-go="engine">Engine data<span class="val">live ECU</span></div>
       <div class="row" data-go="battery">Battery<span class="val" id="m-bat"></span></div>
+      <div class="row" data-go="tyres" id="m-tyres" style="display:none">Tyres<span class="val" id="m-tyr"></span></div>
       <div class="row" data-go="trips">Trips, tracker<span class="val" id="m-trips"></span></div>
       <div class="row" data-go="faults">Fault memory<span class="val" id="m-dtc"></span></div>
       <div class="row" data-go="logger">Data logger<span class="val" id="m-log"></span></div>
@@ -160,6 +161,22 @@
     <div class="list" id="bat-list"></div>
     <div class="sk bl" data-back>Back</div>
     <div class="sk bm" id="bat-status"></div>
+    <div class="sk br" data-go="perf">Performance</div>
+  </section>
+
+  <!-- Tyres (#982): pressures and temperatures from a USB TPMS receiver, here or on the head unit -->
+  <section class="screen" id="tyres">
+    <div class="hdr"><div class="title"><span>Car ›</span> Tyres</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
+    <div class="tyres" id="tyre-view"></div>
+    <div class="panel">
+      <h4>Targets, cold</h4>
+      <div class="kv"><span>Front</span><b id="ty-front">--</b></div>
+      <div class="kv"><span>Rear</span><b id="ty-rear">--</b></div>
+      <div class="kv"><span>Source</span><b id="ty-src">--</b></div>
+      <div class="ty-alerts" id="ty-alerts"></div>
+    </div>
+    <div class="sk bl" data-back>Back</div>
+    <div class="sk bm" id="tyre-status"></div>
     <div class="sk br" data-go="perf">Performance</div>
   </section>
 
