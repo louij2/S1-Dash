@@ -85,8 +85,9 @@ object TripHub {
         val trips = load()
         val list = JSONArray((0 until trips.length()).map { trips.getJSONObject(it) }.reversed())
         val parked = DataHub.prefs.getString("parked", null)?.let { JSONArray(it) }
+        val open = try { DataHub.prefs.getString("tripOpen", null)?.let { JSONObject(it).optJSONArray("pts") } } catch (_: Exception) { null }
         return JSONObject().put("parked", parked ?: JSONObject.NULL).put("trips", list)
-            .put("moving", DataHub.prefs.getString("tripOpen", null) != null).toString()
+            .put("moving", open != null).put("openPts", open ?: JSONArray()).toString()
     }
 
     /** POSTs the parked spot to the Home Assistant webhook, if one is set. */

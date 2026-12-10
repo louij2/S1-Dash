@@ -65,10 +65,18 @@ class SmsReceiver : BroadcastReceiver() {
             .put("numbers", SmsCommand.numbers(DataHub.setting("smsNumbers")).size)
             .put("msg", DataHub.prefs.getString(P_MSG, "") ?: "").toString()
 
+        private const val P_LOG = "smsLog"
+
         private fun say(msg: String) {
             DataHub.prefs.edit().putString(P_MSG, SimpleDateFormat("HH:mm", Locale.UK).format(Date()) + " " + msg).apply()
             ConnLog.add("Text the car: $msg")
+            val old = logJson()
+            val all = listOf(JSONObject().put("t", System.currentTimeMillis()).put("m", msg)) + (0 until old.length()).map { old.getJSONObject(it) }
+            DataHub.prefs.edit().putString(P_LOG, JSONArray(all.take(10)).toString()).apply()
         }
+
+        /** The last 10 texts answered or ignored (listed numbers only, by their last 3 digits), newest first. */
+        fun logJson(): JSONArray = try { JSONArray(DataHub.prefs.getString(P_LOG, "[]")) } catch (_: Exception) { JSONArray() }
 
         @Synchronized
         private fun handle(ctx: Context, from: String, body: String) {
