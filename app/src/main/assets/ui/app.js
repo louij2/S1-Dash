@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -1649,7 +1649,7 @@
     else { openModal("Paired", "Logs from this unit (and SimosTools', once its folder is picked) now go to s1-logs by themselves whenever there's internet.", "", null, null); }
     if (current === "settings") renderSettings();
   };
-  window.logSyncChanged = function () { if (current === "settings") renderSettings(); };
+  window.logSyncChanged = function () { if (current === "settings") renderSettings(); if (current === "logger") renderLogger(); };
   function logPair() {
     var server = ($("log-server") && $("log-server").value.trim()) || settings.logServer;
     var code = $("log-code") ? $("log-code").value.trim() : "";
@@ -1938,13 +1938,30 @@
     $("rec").className = "rec" + (info.active ? " on" : "");
     $("rec-note").textContent = info.active ? "Recording · 10 Hz" : "Tap to record · 10 Hz";
     if (!info.active) $("rec-time").textContent = "00:00";
+    // Auto-record is chosen right here: WOT (pedal over 70 %) is the one to use when the cruise stalk is the map menu.
+    var AUTO = [["off", "Off"], ["pedal", "WOT"], ["either", "WOT or cruise"]], cur = settings.autoLog === "cruise" ? "either" : (settings.autoLog || "off");
+    var ls = typeof B.logState === "function" ? logState() : null;
     $("log-list").innerHTML =
-      '<div class="row">Saved sessions<span class="val">' + info.sessions + "</span></div>" +
-      '<div class="row">Auto-record<span class="val">' + ({ either: "cruise held or pedal > 70 %", pedal: "pedal > 70 %", cruise: "cruise held" }[settings.autoLog] || "off (Settings)") + "</span></div>" +
-      '<div class="row" style="font-size:16px;color:#9a9ea3">' + info.dir + "</div>" +
-      '<div class="row head">Recorded</div>' +
-      '<div class="row" style="font-size:18px;color:#9a9ea3">Boost, MAP, ambient, IAT, coolant, oil, knock 1-4, timing, wastegate, fuel, trims, speed, gear, torque, clutch slip and load estimate, Haldex mode / lock / temps / volts</div>';
+      '<div class="row">Auto-record<span class="val"></span>' + AUTO.map(function (o) {
+        return '<span class="btn' + (o[0] === cur ? " on" : "") + '" data-alog="' + o[0] + '">' + o[1] + "</span>";
+      }).join("") + "</div>" +
+      '<div class="row dim" style="font-size:15px;white-space:normal">WOT records each pull by itself, from 2 s before to 2 s after, when the pedal is over 70 %. With a map-switch patch the cruise stalk is the map menu, so use WOT.</div>' +
+      '<div class="row">Saved logs<span class="val">' + info.sessions + "</span></div>" +
+      (ls ? '<div class="row" id="lg-sync">Upload<span class="val">' + esc(logLine(ls)) + '</span><span class="btn">' + (ls.paired ? "Sync now" : "Set up…") + "</span></div>" +
+        '<div class="row" id="lg-simos">SimosTools logs<span class="val">' + esc(ls.simos || "folder not picked") + '</span><span class="btn">' + (ls.simos ? "Change…" : "Pick…") + "</span></div>" : "") +
+      '<div class="row dim" style="font-size:15px;white-space:normal">Every ECU, Haldex and battery value S1 Dash reads, 10 rows a second. Copies in Documents/S1Dash/logs.</div>';
   }
+  // The logger screen's own controls (rebuilt with the list).
+  $("log-list").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-alog]");
+    if (b) { var v = b.getAttribute("data-alog"); B.setSetting("autoLog", v); settings.autoLog = v; renderLogger(); return; }
+    var row = e.target.closest && e.target.closest("#lg-sync, #lg-simos");
+    if (!row) return;
+    var ls = logState();
+    if (row.id === "lg-simos") { B.logPickSimos(); return; }
+    if (ls.paired) { B.logSyncNow(); setTimeout(renderLogger, 800); }
+    else { go("settings"); setCat = "logs"; renderSettings(); }
+  });
   $("rec-btn").onclick = function () {
     var info = JSON.parse(B.logInfo());
     if (info.active) B.logStop(); else { B.logStart(); recStart = Date.now(); }
@@ -2218,7 +2235,7 @@
         unitRow("gSource", "G-force", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]]) +
         unitRow("gpsSource", "GPS", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]])) +
       wide(stat("st-link", "Status", (s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : ""))) +
-      wide(unitRow("autoLog", "Auto-record", [["off", "Off"], ["either", "Pedal or cruise"], ["pedal", "Pedal > 70 %"], ["cruise", "Cruise held"]])) + dragy);
+      wide(unitRow("autoLog", "Auto-record", [["off", "Off"], ["pedal", "WOT (pedal > 70 %)"], ["either", "WOT or cruise"], ["cruise", "Cruise held"]])) + dragy);
 
     if (typeof B.logState === "function") {
       var lg = logState();
