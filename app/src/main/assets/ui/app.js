@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -130,6 +130,8 @@
       logSyncNow: function () { demoLog.running = true; demoLog.msg = "sending"; setTimeout(function () { demoLog.running = false; demoLog.pending = 0; demoLog.last = Date.now(); demoLog.msg = "sent 3"; }, 1500); },
       logForget: function () { demoLog.paired = null; },
       trackState: function () { return JSON.stringify({ on: false, waiting: 0, last: 0, msg: "" }); },
+      smsState: function () { return JSON.stringify({ on: settings.smsEnabled === "1", phone: true, allowed: false, pin: !!demoSmsPin, numbers: (settings.smsNumbers || "").split(/[,;\n]+/).filter(function (n) { return n.replace(/\D/g, "").length >= 6; }).length, msg: "" }); },
+      setSmsPin: function (pin) { if (!/^\d{4,}$/.test(pin)) return "The PIN is 4 or more digits"; demoSmsPin = true; return ""; },
       logPair: function (s, code, dev) { setTimeout(function () { if (code === "123456") { demoLog.paired = dev || "S1 Dash"; demoLog.server = s; demoLog.msg = "paired"; } window.logPairResult(code === "123456" ? "" : "Wrong or expired code: make a new one"); }, 600); },
       logPickSimos: function () { demoLog.simos = "Documents/simostools"; setTimeout(function () { window.logSyncChanged(); }, 300); },
       updInstall: function () { return "This is the browser demo: nothing to install"; },
@@ -1596,6 +1598,7 @@
   }
 
   // ---------- logs to s1-logs (#947): pairing, SimosTools folder, sync ----------
+  var demoSmsPin = false;
   var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
@@ -1608,6 +1611,15 @@
     if (t.last) h.push("last sent " + when(new Date(t.last).toISOString()));
     if (t.msg && t.msg !== "all sent") h.push(t.msg);
     return h.join(" · ") || "on";
+  }
+
+  function smsLine(o) {
+    if (!o.on) return "off";
+    if (o.phone === false) return "this unit can't send texts";
+    if (!o.allowed) return "SMS permission needed (Permissions)";
+    if (!o.pin) return "set a PIN";
+    if (!o.numbers) return "add your numbers";
+    return o.msg || ("on, " + o.numbers + (o.numbers === 1 ? " number" : " numbers"));
   }
 
   function logLine(o) {
@@ -1974,7 +1986,8 @@
     battery: ["Battery: not restricted", "otherwise Android may stop S1 Dash behind CarPlay"],
     bluetooth: ["Bluetooth (nearby devices)", "to reach the ECU dongle"],
     listener: ["Notification access", "the song and the next turn on the centre display"],
-    location: ["Location", "GPS for Chrono's lap and performance timers"]
+    location: ["Location", "GPS for Chrono, trips and Track the car"],
+    sms: ["SMS", "to answer WHERE and STATUS texts"]
   };
   function permState() { try { return JSON.parse(B.permState()); } catch (e) { return {}; } }
   function missingPerms() { var st = permState(); return Object.keys(PERMS).filter(function (k) { return st[k] === false; }); }
@@ -2155,6 +2168,17 @@
         lg.paired && /refused|pick it again/.test(lg.msg || ""));
     }
 
+    if (typeof B.smsState === "function") {
+      var sm = parseOr("smsState") || {};
+      cat("sms", "Text the car", smsLine(sm),
+        toggle("smsEnabled", "Answer texts", "WHERE and STATUS only") +
+        '<div class="row">PIN<input id="sms-pin" type="password" inputmode="numeric" placeholder="' + (sm.pin ? "set: type to change" : "4+ digits") + '"><span class="btn" id="sms-pin-set">Set</span></div>' +
+        wide('<div class="row">Your numbers<span class="sub">only these get a reply</span><input id="sms-numbers" value="' + esc(settings.smsNumbers || "") + '" placeholder="07…, 07…"></div>') +
+        wide(stat("st-sms", "Status", smsLine(sm))) +
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">Text this unit\'s SIM “S1 PIN WHERE” (position and map links) or “S1 PIN STATUS” (plus engine, speed, battery). Only from your numbers, with the PIN, one reply a minute, 10 a day; 5 wrong PINs lock it for an hour; anything else gets no reply. Works only while the unit has power.</div>'),
+        sm.on && (!sm.allowed || !sm.pin || !sm.numbers || sm.phone === false));
+    }
+
     cat("controls", "Controls & CarPlay", canSwitch() ? (settings.carplayName || "CarPlay app not set") : "key tester",
       link("key-tester", "Key tester") +
       (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel ‹ › flips screens", "off = they skip tracks") : "") +
@@ -2254,6 +2278,13 @@
     opt("set-trips").onclick = function () { go("trips"); };
     opt("slot-how").onclick = showSlotHow;
     opt("log-pair").onclick = function (e) { e.stopPropagation(); logPair(); };
+    if ($("sms-pin-set")) $("sms-pin-set").onclick = function (e) {
+      e.stopPropagation();
+      var r = B.setSmsPin($("sms-pin").value.trim());
+      if (r) openModal("PIN not set", r, "", null, null);
+      else { $("sms-pin").value = ""; openModal("PIN set", "Texts with this PIN and one of your numbers get a reply.", "", null, null); renderSettings(); }
+    };
+    if ($("sms-numbers")) $("sms-numbers").onchange = function () { var v = this.value.trim(); B.setSetting("smsNumbers", v); settings.smsNumbers = v; };
     opt("log-forget").onclick = function (e) { e.stopPropagation(); openModal("Unpair?", "Logs stop going to s1-logs until it's paired again. Logs on this unit stay.", "", "Unpair", function () { B.logForget(); renderSettings(); }); };
     opt("log-simos").onclick = function (e) { e.stopPropagation(); B.logPickSimos(); };
     opt("log-now").onclick = function () { B.logSyncNow(); setTimeout(function () { if (current === "settings") renderSettings(); }, 800); };

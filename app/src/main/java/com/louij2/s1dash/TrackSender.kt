@@ -102,6 +102,14 @@ object TrackSender {
         count = rest.size
     }
 
+    /** One event row at the last known spot (e.g. an SMS answered), if tracking is on. */
+    fun note(event: String, extra: Map<String, Any>) {
+        if (!enabled()) return
+        val s = savedFrom(DataHub.prefs.getString(P_SAVED, null))?.spot
+        append(listOf(TrackPlan.Row(System.currentTimeMillis(), s?.lat, s?.lon, s?.acc, ignition = null, event = event, extra = extra)))
+        io.execute { send() }
+    }
+
     /** Sends the queue in batches. On the tracker's own thread; never blocks the trips loop. */
     fun send() {
         if (sending || !LogSync.configured(ctx) || !LogSync.internet(ctx)) return

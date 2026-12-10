@@ -86,7 +86,9 @@ object DataHub {
         "engPages" to "",             // Engine data pages and their tiles (JSON); blank = the default four
         "updateCheck" to "1",         // look for a new S1 Dash release on GitHub every 6 hours
         "updateAuto" to "1",          // and download it in the background (installing always takes a tap)
-        "trackCar" to "0",            // send where the car is to the paired s1-logs server (#1263); off unless switched on
+        "trackCar" to "0",
+        "smsEnabled" to "0",          // answer WHERE/STATUS texts from the listed numbers with the PIN (#1263); off unless switched on
+        "smsNumbers" to "",           // the numbers allowed to text the car, comma separated (the PIN is kept apart, hashed)            // send where the car is to the paired s1-logs server (#1263); off unless switched on
         "parkWebhook" to "",          // Home Assistant webhook for where the car was parked; blank = this device only
         "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
         "carRoof" to "body",          // contrast roof colour, or "body"
