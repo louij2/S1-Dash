@@ -1697,7 +1697,7 @@
     var pts = (o.openPts && o.openPts.length ? o.openPts : ((o.trips || [])[0] || {}).pts) || [];
     var others = (t.others && t.others.list) || [];
     var h = miniMap(pts, o.parked, others);
-    h += '<div class="row" id="trk-toggle"><span class="box' + (on ? " on" : "") + '"></span>Track the car<span class="sub">' +
+    h += '<div class="row" id="trk-toggle"><span class="box' + (on ? " on" : "") + '"></span><span style="white-space:nowrap">Track the car</span><span class="sub">' +
       esc(on ? trackLine() : (t.paired ? "off" : "pair s1-logs first (Settings › Logs & upload)")) + "</span></div>";
     var ev = (t.events || []).slice(0, 4);
     if (ev.length) h += ev.map(function (e) {

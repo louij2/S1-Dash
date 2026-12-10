@@ -57,7 +57,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .sk.bl::before { left: 0; bottom: 8px; border-width: 0 0 1px 1px; }
 .sk.br { right: 26px; bottom: 10px; padding-right: 20px; }
 .sk.br::before { right: 0; bottom: 8px; border-width: 0 1px 1px 0; }
-.sk.bm { left: 50%; transform: translateX(-50%); bottom: 10px; }
+.sk.bm { left: 50%; transform: translateX(-50%); bottom: 10px; max-width: 420px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sk.bm::before { display: none; }
 
 /* MMI list */
@@ -437,3 +437,7 @@ body.rhd .sk.bl::before { left: auto; right: 0; border-width: 0 1px 1px 0; }
 body.rhd .sk.br { right: auto; left: 26px; padding-right: 0; padding-left: 20px; }
 body.rhd .sk.br::before { right: auto; left: 0; border-width: 0 0 1px 1px; }
 
+
+/* Logger rows: keep the label on one line, let the value wrap (Tbox 766 px: "SimosTools logs" broke in two). */
+#lg-simos, #lg-sync { white-space: nowrap; }
+#lg-simos .val, #lg-sync .val { white-space: normal; padding-left: 16px; }
