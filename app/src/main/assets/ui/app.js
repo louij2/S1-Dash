@@ -2300,6 +2300,7 @@
   });
   $("rec-btn").onclick = function () {
     var info = JSON.parse(B.logInfo());
+    if (!info.active && replayLive()) { openModal("Not while replaying", "The logger records the car, not a replayed log. Close the replay first (✕ on its bar).", "", null, null); return; }
     if (info.active) B.logStop(); else { B.logStart(); recStart = Date.now(); }
     setTimeout(renderLogger, 150);
   };
