@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -1351,15 +1351,21 @@
   function ringRows() { return Array.prototype.slice.call(document.querySelectorAll("#menu .mgrid .row")).filter(function (e) { return e.style.display !== "none"; }); }
   function ringSigOf(rows) { return rows.map(function (e) { return e.id || e.getAttribute("data-go"); }).join(","); }
   function ringMode() { return settings.menuStyle === "ring"; }
+  /** The corner soft keys swap sides so Back / Performance sit on the driver's side (right-hand drive: bottom right). */
+  function applySide() { document.body.classList.toggle("rhd", settings.driveSide !== "lhd"); }
+
   function buildRing() {
     var menu = $("menu"), on = ringMode();
     menu.className = menu.className.replace(/\s*ringmenu\b/, "") + (on ? " ringmenu" : "");
+    // In the ring the car in the middle goes back to Performance (in Classic it opens All-wheel drive).
+    $("menu-car").setAttribute("data-go", on ? "perf" : "awd");
     if (!on) return;
     if (!$("menu-ring")) {
       var r = document.createElement("div"); r.id = "menu-ring"; r.className = "ring";
       r.innerHTML = '<svg class="track"></svg><div class="ring-cap" id="ring-cap"><b></b><span></span></div>';
       menu.appendChild(r);
-      ringDrag(r);
+      // The ring layer lets taps through (soft keys, the car); its items and the drag are on the Car page itself.
+      ringDrag(menu);
     }
     var rows = ringRows();
     ringSig = ringSigOf(rows);
@@ -1422,7 +1428,7 @@
   /** Drag round the ring like turning the knob: every 45 px sideways is one step. */
   function ringDrag(el) {
     var sx = null, moved = false;
-    el.addEventListener("pointerdown", function (e) { sx = e.clientX; moved = false; });
+    el.addEventListener("pointerdown", function (e) { sx = ringMode() ? e.clientX : null; moved = false; });
     el.addEventListener("pointermove", function (e) {
       if (sx === null) return;
       var d = e.clientX - sx;
@@ -2180,6 +2186,7 @@
     }
 
     cat("controls", "Controls & CarPlay", canSwitch() ? (settings.carplayName || "CarPlay app not set") : "key tester",
+      wide(unitRow("driveSide", "Back / Performance keys", [["rhd", "Right (right-hand drive)"], ["lhd", "Left (left-hand drive)"]])) +
       link("key-tester", "Key tester") +
       (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel ‹ › flips screens", "off = they skip tracks") : "") +
       (canSwitch() ? wide('<div class="row">CarPlay app<span class="val">' + esc(settings.carplayName || "not set") + '</span><span class="btn" id="pick-cp">Choose…</span></div>') +
@@ -2251,7 +2258,7 @@
       e.stopPropagation();
       var k = this.getAttribute("data-unit"), val = this.getAttribute("data-uval");
       if (k === "carPicture" && val === "own" && !carPhotoUrl) { pickPhoto(); return; }
-      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); if (k === "menuStyle") buildRing(); renderSettings();
+      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); if (k === "menuStyle") buildRing(); if (k === "driveSide") applySide(); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
@@ -2477,6 +2484,7 @@
     for (var i = 0; i < ls.length; i++) if (!ls[i].classList.contains("mgrid")) pager(ls[i]);
   })();
   setTimeout(buildRing, 0);
+  applySide();
   buildEngine();
   $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };
   $("eng-default").onclick = function (e) {
