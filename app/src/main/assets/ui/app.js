@@ -2130,20 +2130,25 @@
     var cats = [];
     function cat(key, title, sum, html, alert) { cats.push({ key: key, title: title, sum: sum, html: html, alert: !!alert }); }
 
-    cat("display", "Display", pick([["s1", "S1 cluster"], ["quattro", "A1 quattro"], ["mmi", "MMI black"]], settings.theme)[1] + " · " +
-        [settings.unitPressure, settings.unitTemp, settings.unitSpeed].map(function (u) { return UNITS_SHORT[u] || u; }).join(", "),
+    cat("display", "Display", pick([["s1", "S1 cluster"], ["quattro", "A1 quattro"], ["mmi", "MMI black"]], settings.theme)[1] +
+        (settings.uiScale && settings.uiScale !== "100" ? " · " + settings.uiScale + " %" : ""),
       wide(unitRow("theme", "Theme", [["s1", "S1 cluster"], ["quattro", "A1 quattro"], ["mmi", "MMI black"]])) +
       wide(unitRow("uiScale", "Screen size", [["100", "Auto fit"], ["90", "90 %"], ["80", "80 %"], ["70", "70 %"]])) +
-      unitRow("unitPressure", "Pressure", [["bar", "bar"], ["psi", "psi"], ["kPa", "kPa"]]) +
-      unitRow("unitTemp", "Temperature", [["C", "°C"], ["F", "°F"]]) +
-      unitRow("unitSpeed", "Speed", [["kmh", "km/h"], ["mph", "mph"]]) +
-      unitRow("unitTorque", "Torque", [["Nm", "Nm"], ["lbft", "lb-ft"]]) +
-      unitRow("unitPower", "Power", [["PS", "PS"], ["hp", "hp"], ["kW", "kW"]]) +
-      toggle("dtcIndicator", "Fault light in the header") +
-      (typeof B.nowPlaying === "function" ?
-        toggle("disNav", "Centre: next turn") + toggle("disMedia", "Centre: now playing") +
-        toggle("disMediaPop", "Pop up each new song") +
-        (typeof B.mediaSources === "function" ? link("media-src", "What S1 Dash can see") : "") : ""));
+      toggle("dtcIndicator", "Fault light in the header"));
+
+    cat("units", "Units", [settings.unitPressure, settings.unitTemp, settings.unitSpeed].map(function (u) { return UNITS_SHORT[u] || u; }).join(", "),
+      wide(unitRow("unitPressure", "Pressure", [["bar", "bar"], ["psi", "psi"], ["kPa", "kPa"]])) +
+      wide(unitRow("unitTemp", "Temperature", [["C", "°C"], ["F", "°F"]])) +
+      wide(unitRow("unitSpeed", "Speed", [["kmh", "km/h"], ["mph", "mph"]])) +
+      wide(unitRow("unitTorque", "Torque", [["Nm", "Nm"], ["lbft", "lb-ft"]])) +
+      wide(unitRow("unitPower", "Power", [["PS", "PS"], ["hp", "hp"], ["kW", "kW"]])));
+
+    if (typeof B.nowPlaying === "function")
+      cat("centre", "Centre display", [settings.disNav === "1" ? "next turn" : "", settings.disMedia === "1" ? "now playing" : ""].filter(String).join(", ") || "dials only",
+        wide(toggle("disNav", "Next turn", "from Google Maps, Waze, OsmAnd…; takes the display 1 km before a turn")) +
+        wide(toggle("disMedia", "Now playing", "song, cover and controls; tap the display to change page")) +
+        wide(toggle("disMediaPop", "Show each new song for a few seconds")) +
+        (typeof B.mediaSources === "function" ? wide(link("media-src", "What S1 Dash can see", "players and navigation apps")) : ""));
 
     cat("dials", "Dials", DIAL_METRICS[dialKey("dialL")].name + " · " + DIAL_METRICS[dialKey("dialR")].name,
       unitRow("needleFeel", "Needles", [["smooth", "Smooth"], ["sport", "Sport"]]) +
@@ -2263,6 +2268,9 @@
         toggle("updateCheck", "Look for updates", "every 6 h") + toggle("updateAuto", "Download them by themselves", "installing waits for you") : "") +
       toggle("demo", "Demo mode", "made-up readings"), u && (u.status === "ready" || u.status === "available"));
 
+    // Page list order: look and feel, then the car's systems, then data, then the device itself (3 to a row).
+    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "battery", "chrono", "logs", "sms", "controls", "perms", "system"];
+    cats.sort(function (x, y) { return ORDER.indexOf(x.key) - ORDER.indexOf(y.key); });
     var cur = setCat && cats.filter(function (c) { return c.key === setCat; })[0];
     if (setCat && !cur) setCat = null;
     $("set-title").innerHTML = cur ? '<span>Settings ›</span> ' + esc(cur.title) : "<span>Car ›</span> Settings";
