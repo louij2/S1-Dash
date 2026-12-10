@@ -103,6 +103,10 @@ class MainActivity : Activity() {
         if (resultCode == RESULT_OK && uri != null && requestCode in PICK_SLOT until PICK_SLOT + CalFlash.SLOTS) {
             Thread({ CalFlash.addFile(requestCode - PICK_SLOT, uri) }, "cal-add").start()
         }
+        if (requestCode == PICK_LOGDIR && resultCode == RESULT_OK && uri != null) {
+            LogSync.setLogFolder(this, uri)
+            web.evaluateJavascript("window.logSyncChanged && window.logSyncChanged()", null)
+        }
         if (requestCode == PICK_SIMOS && resultCode == RESULT_OK && uri != null) {
             LogSync.setSimosFolder(this, uri)
             web.evaluateJavascript("window.logSyncChanged && window.logSyncChanged()", null)
@@ -285,6 +289,13 @@ class MainActivity : Activity() {
         @JavascriptInterface fun logState(): String = LogSync.stateJson(this@MainActivity)
         @JavascriptInterface fun logSyncNow() { LogSync.kick(this@MainActivity); Thread({ LogSync.sync(this@MainActivity) }, "s1-logsync").start() }
         @JavascriptInterface fun logForget() = LogSync.forget(this@MainActivity)
+        /** Android's folder picker for where log copies go (write access). */
+        @JavascriptInterface fun logPickFolder() = runOnUiThread {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            try { @Suppress("DEPRECATION") startActivityForResult(i, PICK_LOGDIR) } catch (_: Exception) {}
+        }
+        @JavascriptInterface fun logFolderReset() = LogSync.setLogFolder(this@MainActivity, null)
         @JavascriptInterface fun trackState(): String = TrackSender.stateJson()
         @JavascriptInterface fun trackerScreen(): String { TrackSender.refreshOthers(); return TrackSender.screenJson() }
         @JavascriptInterface fun smsState(): String = SmsReceiver.stateJson(this@MainActivity)
@@ -368,6 +379,7 @@ class MainActivity : Activity() {
 private const val PICK_SLOT = 100
 private const val PICK_PHOTO = 90
 private const val PICK_SIMOS = 91
+private const val PICK_LOGDIR = 92
 private const val OWNER = "screen"
 
 object BuildConfigInfo {

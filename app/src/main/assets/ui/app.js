@@ -140,6 +140,8 @@
       smsState: function () { return JSON.stringify({ on: settings.smsEnabled === "1", phone: true, allowed: false, pin: !!demoSmsPin, numbers: (settings.smsNumbers || "").split(/[,;\n]+/).filter(function (n) { return n.replace(/\D/g, "").length >= 6; }).length, msg: "" }); },
       setSmsPin: function (pin) { if (!/^\d{4,}$/.test(pin)) return "The PIN is 4 or more digits"; demoSmsPin = true; return ""; },
       logPair: function (s, code, dev) { setTimeout(function () { if (code === "123456") { demoLog.paired = dev || "S1 Dash"; demoLog.server = s; demoLog.msg = "paired"; } window.logPairResult(code === "123456" ? "" : "Wrong or expired code: make a new one"); }, 600); },
+      logPickFolder: function () { demoLog.folder = "Documents/simostools"; setTimeout(function () { window.logSyncChanged(); }, 300); },
+      logFolderReset: function () { demoLog.folder = "Documents/S1Dash/logs"; },
       logPickSimos: function () { demoLog.simos = "Documents/simostools"; setTimeout(function () { window.logSyncChanged(); }, 300); },
       updInstall: function () { return "This is the browser demo: nothing to install"; },
       updReleases: function () { setTimeout(function () { window.updReleasesResult(JSON.stringify({ current: "0.1.22", list: [
@@ -1612,7 +1614,7 @@
 
   // ---------- logs to s1-logs (#947): pairing, SimosTools folder, sync ----------
   var demoSmsPin = false;
-  var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null };
+  var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
   function trackLine() {
@@ -1936,7 +1938,9 @@
   function renderLogger() {
     var info = JSON.parse(B.logInfo());
     $("rec").className = "rec" + (info.active ? " on" : "");
-    $("rec-note").textContent = info.active ? "Recording · 10 Hz" : "Tap to record · 10 Hz";
+    // While recording, every logged ECU value is read each cycle; the real rate is the ECU's cycles per second.
+    var hz = snap.s.ecuRate ? snap.s.ecuRate + " rows/s" : "10 rows/s";
+    $("rec-note").textContent = info.active ? "Recording · " + hz : "Tap to record";
     if (!info.active) $("rec-time").textContent = "00:00";
     // Auto-record is chosen right here: WOT (pedal over 70 %) is the one to use when the cruise stalk is the map menu.
     var AUTO = [["off", "Off"], ["pedal", "WOT"], ["either", "WOT or cruise"]], cur = settings.autoLog === "cruise" ? "either" : (settings.autoLog || "off");
@@ -1946,18 +1950,26 @@
         return '<span class="btn' + (o[0] === cur ? " on" : "") + '" data-alog="' + o[0] + '">' + o[1] + "</span>";
       }).join("") + "</div>" +
       '<div class="row dim" style="font-size:15px;white-space:normal">WOT records each pull by itself, from 2 s before to 2 s after, when the pedal is over 70 %. With a map-switch patch the cruise stalk is the map menu, so use WOT.</div>' +
-      '<div class="row">Saved logs<span class="val">' + info.sessions + "</span></div>" +
+      '<div class="row" id="lg-folder"><span style="white-space:nowrap">Saved logs</span><span class="val" style="margin-left:16px">' + info.sessions + (ls ? " · copies in " + esc((ls.folder || "Documents/S1Dash/logs").split("/").slice(-2).join("/")) : "") + "</span>" +
+        (ls ? '<span class="btn">Change…</span>' : "") + "</div>" +
       (ls ? '<div class="row" id="lg-sync">Upload<span class="val">' + esc(logLine(ls)) + '</span><span class="btn">' + (ls.paired ? "Sync now" : "Set up…") + "</span></div>" +
         '<div class="row" id="lg-simos">SimosTools logs<span class="val">' + esc(ls.simos || "folder not picked") + '</span><span class="btn">' + (ls.simos ? "Change…" : "Pick…") + "</span></div>" : "") +
-      '<div class="row dim" style="font-size:15px;white-space:normal">Every ECU, Haldex and battery value S1 Dash reads, 10 rows a second. Copies in Documents/S1Dash/logs.</div>';
+      '<div class="row dim" style="font-size:15px;white-space:normal">Every ECU, Haldex and battery value S1 Dash reads. While recording, all of them are read each ECU cycle, one row per cycle.</div>';
   }
   // The logger screen's own controls (rebuilt with the list).
   $("log-list").addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-alog]");
     if (b) { var v = b.getAttribute("data-alog"); B.setSetting("autoLog", v); settings.autoLog = v; renderLogger(); return; }
-    var row = e.target.closest && e.target.closest("#lg-sync, #lg-simos");
+    var row = e.target.closest && e.target.closest("#lg-sync, #lg-simos, #lg-folder");
     if (!row) return;
     var ls = logState();
+    if (row.id === "lg-folder") {
+      if (!ls.folder || ls.folder === "Documents/S1Dash/logs") { B.logPickFolder(); return; }
+      openModal("Where log copies go", "Now: " + ls.folder + ". Every finished log is also copied there (the uploader keeps reading S1 Dash's own copy).", "", "Pick another…", function () { B.logPickFolder(); });
+      $("m-list").innerHTML = '<div class="row" id="lg-folder-reset">Back to Documents/S1Dash/logs<span class="chev">›</span></div>'; $("m-list").style.display = "block";
+      $("lg-folder-reset").onclick = function () { B.logFolderReset(); closeModal(); setTimeout(renderLogger, 500); };
+      return;
+    }
     if (row.id === "lg-simos") { B.logPickSimos(); return; }
     if (ls.paired) { B.logSyncNow(); setTimeout(renderLogger, 800); }
     else { go("settings"); setCat = "logs"; renderSettings(); }

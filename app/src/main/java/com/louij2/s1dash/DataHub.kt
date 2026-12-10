@@ -367,6 +367,32 @@ object DataHub {
      * so a recording starts with the lead-in, and closes it 2 s after the trigger lets go.
      * Stands aside while a manual recording runs.
      */
+    /**
+     * The ECU poller's heartbeat: one tick per completed read cycle. Log rows follow it while the ECU is live,
+     * so each row is one real set of readings instead of the same values repeated every 100 ms (#1300).
+     */
+    object EcuClock {
+        @Volatile var cycle = 0L
+            private set
+        @Volatile private var at = 0L
+        fun tick() { cycle++; at = System.currentTimeMillis() }
+        fun live(now: Long = System.currentTimeMillis()) = now - at < 1000
+
+        /** Waits for the next row: the next ECU cycle while it's live, else 100 ms. Returns the cycle seen. */
+        fun nextRow(lastSeen: Long): Long {
+            val start = System.currentTimeMillis()
+            while (true) {
+                Thread.sleep(10)
+                val now = System.currentTimeMillis()
+                if (live(now)) { if (cycle != lastSeen) return cycle; if (now - start > 1000) return cycle }
+                else if (now - start >= 100) return cycle
+            }
+        }
+    }
+
+    /** Whether the poller should read every logged value each cycle: a recording runs, or WOT is near (auto-record armed). */
+    fun logHot(): Boolean = Logger.active || AutoLogger.recording || (AutoLogger.armed && (get("pedal") ?: 0.0) > 50.0)
+
     object AutoLogger {
         @Volatile var recording = false
             private set
@@ -398,6 +424,7 @@ object DataHub {
             val lead = ArrayDeque<Pair<Long, String>>()
             var out: FileWriter? = null
             var t0 = 0L
+            var seen = -1L
             try {
                 while (!Thread.currentThread().isInterrupted) {
                     val now = System.currentTimeMillis()
@@ -418,7 +445,7 @@ object DataHub {
                         lead.addLast(now to row)
                         while (lead.isNotEmpty() && now - lead.first().first > LogTrigger.LEAD_MS) lead.removeFirst()
                     }
-                    Thread.sleep(100)
+                    seen = EcuClock.nextRow(seen)
                 }
             } catch (_: InterruptedException) {
             } catch (_: java.io.IOException) {
@@ -450,9 +477,10 @@ object DataHub {
                 FileWriter(f).use { w ->
                     w.write(logHeader())
                     val t0 = System.currentTimeMillis()
+                    var seen = -1L
                     while (active) {
                         w.write((System.currentTimeMillis() - t0).toString() + logValues() + "\n")
-                        try { Thread.sleep(100) } catch (_: InterruptedException) { break }
+                        try { seen = EcuClock.nextRow(seen) } catch (_: InterruptedException) { break }
                     }
                     w.flush()
                 }
