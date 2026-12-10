@@ -231,12 +231,16 @@ object LogSync {
     }
 
     /** The default network, if it really reaches the internet (or is a VPN such as Tailscale). Not the OpenHaldex hotspot. */
-    private fun internet(ctx: Context): Boolean {
+    fun internet(ctx: Context): Boolean {
         val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.activeNetwork?.let { cm.getNetworkCapabilities(it) } ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
             (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
     }
+
+    /** POST to the paired server with this device's token (the tracker, #1263). Null = no internet or no answer. */
+    fun post(ctx: Context, path: String, body: ByteArray, type: String): Pair<Int, String>? =
+        if (!configured(ctx)) null else http(ctx, "POST", server(ctx) + path, body, type, prefs(ctx).getString(P_TOKEN, null))
 
     /** Over the default network, unbound, so a VPN (Tailscale) carries it to a server on the tailnet. */
     private fun http(ctx: Context, method: String, url: String, body: ByteArray?, type: String?, token: String?): Pair<Int, String>? = try {

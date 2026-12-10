@@ -37,7 +37,8 @@ class KeepAliveService : Service() {
         }
         channel()
         // As the phone sending its sensors, GPS must keep going with the screen off: add the location type when allowed.
-        val loc = DataHub.setting("linkRole") == "sensor" &&
+        // So must "Track the car" (#1263).
+        val loc = (DataHub.setting("linkRole") == "sensor" || DataHub.setting("trackCar") == "1") &&
             checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (Build.VERSION.SDK_INT >= 29) startForeground(ID, build(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or (if (loc) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0))

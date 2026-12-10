@@ -31,7 +31,9 @@ object TripHub {
                     val bm = DataHub.get("bmVolts")
                     val engine = (rpm != null && rpm > 400) || DataHub.get("bmCharging") == 1.0 || (rpm == null && bm != null && bm > 13.3)
                     val kmh = DataHub.get("gpsSpeed") ?: DataHub.get("ecuSpeed") ?: DataHub.get("speed")
-                    rec.tick(System.currentTimeMillis(), engine, ChronoHub.lastFix(), kmh)?.let(::finished)
+                    val now = System.currentTimeMillis()
+                    rec.tick(now, engine, ChronoHub.lastFix(), kmh)?.let(::finished)
+                    TrackSender.tick(now, engine, ChronoHub.lastFix())
                     Thread.sleep(1000)
                 } catch (_: InterruptedException) { break } catch (_: Exception) {}
             }

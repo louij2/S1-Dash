@@ -17,7 +17,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "off", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -1598,6 +1598,16 @@
   var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
+  function trackLine() {
+    var t; try { t = JSON.parse(B.trackState()); } catch (e) { return "--"; }
+    if (!t.on) return "off";
+    var h = [];
+    if (t.waiting > 0) h.push(t.waiting + " waiting");
+    if (t.last) h.push("last sent " + when(new Date(t.last).toISOString()));
+    if (t.msg && t.msg !== "all sent") h.push(t.msg);
+    return h.join(" · ") || "on";
+  }
+
   function logLine(o) {
     if (!o.paired) return o.server ? "not paired" : "off";
     var h = [];
@@ -2137,7 +2147,9 @@
         '<div class="row">Tune label<input id="log-tune" value="' + esc(settings.logTune || "") + '" placeholder="optional"></div>' +
         '<div class="row" id="log-now">Sync now<span class="chev">↑</span></div>' +
         wide(stat("st-logs", "Status", logLine(lg))) +
-        wide('<div class="row dim" style="font-size:15px;white-space:normal">Logs stay on this unit (and in Documents/S1Dash/logs) and go up whenever there\'s internet: after each log, every 15 minutes, never over the OpenHaldex Wi-Fi. Pair with the code from the s1-logs website: Devices → Pair a device.</div>'),
+        (typeof B.trackState === "function" ? toggle("trackCar", "Track the car", "to this server only") +
+          stat("st-track", "Tracker", trackLine()) : "") +
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">Logs stay on this unit (and in Documents/S1Dash/logs) and go up whenever there\'s internet: after each log, every 15 minutes, never over the OpenHaldex Wi-Fi. Pair with the code from the s1-logs website: Devices → Pair a device.' + (typeof B.trackState === "function" ? " Track the car sends where the car is, every 5 s while the engine runs, plus start, stop and parked, to this server only." : "") + '</div>'),
         lg.paired && /refused|pick it again/.test(lg.msg || ""));
     }
 
@@ -2387,6 +2399,7 @@
       if (ticks % 5 === 0) renderUpdRow();
       if ($("st-slotraw")) $("st-slotraw").textContent = slotRawText();
       if ($("st-logs") && ticks % 10 === 0) $("st-logs").textContent = logLine(logState());
+      if ($("st-track") && ticks % 10 === 0) $("st-track").textContent = trackLine();
       if ($("st-slot")) $("st-slot").textContent = snap.s.mapSlot || "--";
       // Only the status lines: rebuilding the list would drop focus from the address box.
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";

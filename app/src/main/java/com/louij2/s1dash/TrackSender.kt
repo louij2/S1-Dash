@@ -1,0 +1,117 @@
+package com.louij2.s1dash
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * "Track the car" (#1263, Settings › Logs & upload, off unless switched on): sends [TrackPlan]'s rows
+ * to the paired s1-logs server's /api/positions, with the same device token as the log uploads.
+ *
+ * Rows are queued in a file first (they survive the power cut at ignition off) and sent in batches
+ * every [SEND_MS], or straight away after an event, only when the default network really reaches the
+ * internet or is a VPN (Tailscale): never over the OpenHaldex Wi-Fi. Positions go only to that server.
+ */
+object TrackSender {
+    private const val SEND_MS = 30_000L
+    private const val BATCH = 500
+    private const val MAX_QUEUE = 20_000          // ~28 h of driving at one point every 5 s
+    private const val P_SAVED = "trackSaved"
+    private const val P_MSG = "trackMsg"
+    private const val P_LAST = "trackLast"
+
+    private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "track-send").apply { isDaemon = true } }
+    private val lock = Any()
+    private var plan: TrackPlan? = null
+    @Volatile private var lastSend = 0L
+    @Volatile private var sending = false
+
+    private val ctx: Context get() = DataHub.appContext
+    private fun file() = File(ctx.filesDir, "track-queue.jsonl")
+    fun enabled() = DataHub.setting("trackCar") == "1"
+
+    // ---------- rows <-> JSON (pure, unit-tested) ----------
+
+    fun rowJson(r: TrackPlan.Row): JSONObject = JSONObject().apply {
+        put("ts", r.t); put("source", "gps")
+        r.lat?.let { put("lat", it) }; r.lon?.let { put("lon", it) }
+        r.acc?.let { put("accuracy_m", Math.round(it * 10) / 10.0) }
+        r.kmh?.let { put("speed_kmh", Math.round(it * 10) / 10.0) }
+        r.heading?.let { put("heading", Math.round(it).toDouble()) }
+        r.ignition?.let { put("ignition", it) }
+        r.event?.let { put("event", it) }
+        if (r.extra.isNotEmpty()) put("extra", JSONObject(r.extra))
+    }
+
+    fun savedJson(s: TrackPlan.Saved): String = JSONObject().put("running", s.running).put("spot", s.spot?.let {
+        JSONObject().put("t", it.t).put("lat", it.lat).put("lon", it.lon).put("acc", it.acc ?: JSONObject.NULL) } ?: JSONObject.NULL).toString()
+
+    fun savedFrom(s: String?): TrackPlan.Saved? = try {
+        s?.let { JSONObject(it) }?.let { o ->
+            TrackPlan.Saved(o.optJSONObject("spot")?.let { p ->
+                TrackPlan.Spot(p.getLong("t"), p.getDouble("lat"), p.getDouble("lon"), if (p.isNull("acc")) null else p.getDouble("acc")) }, o.optBoolean("running"))
+        }
+    } catch (_: Exception) { null }
+
+    // ---------- called once a second from the trips thread ----------
+
+    fun tick(now: Long, engine: Boolean, fix: Geo.Fix?) {
+        if (!enabled()) { plan = null; return }
+        val p = plan ?: TrackPlan(savedFrom(DataHub.prefs.getString(P_SAVED, null))).also { plan = it }
+        val rows = p.tick(now, engine, fix, LogSync.internet(ctx))
+        if (rows.isNotEmpty()) {
+            append(rows)
+            DataHub.prefs.edit().putString(P_SAVED, savedJson(p.saved())).apply()
+            rows.firstOrNull { it.event == "heartbeat" && it.extra["n"] == 1 }?.let { ConnLog.add("Tracker: still powered 5 min after the engine stopped") }
+            rows.firstOrNull { it.event == "moved_while_off" }?.let { ConnLog.add("Tracker: the car moved ${it.extra["metres"]} m while it was off") }
+        }
+        if (now - lastSend >= SEND_MS || rows.any { it.event != null }) { lastSend = now; io.execute { send() } }
+    }
+
+    private fun append(rows: List<TrackPlan.Row>) = synchronized(lock) {
+        val f = file()
+        f.appendText(rows.joinToString("") { rowJson(it).toString() + "\n" })
+        if (f.length() > MAX_QUEUE * 200L) {     // way over: keep the newest
+            val lines = f.readLines()
+            if (lines.size > MAX_QUEUE) f.writeText(lines.takeLast(MAX_QUEUE).joinToString("") { it + "\n" })
+        }
+    }
+
+    private fun queued(): List<String> = synchronized(lock) { if (file().exists()) file().readLines().filter { it.isNotBlank() } else emptyList() }
+
+    private fun dropFirst(n: Int) = synchronized(lock) {
+        val rest = queued().drop(n)
+        file().writeText(rest.joinToString("") { it + "\n" })
+    }
+
+    /** Sends the queue in batches. On the tracker's own thread; never blocks the trips loop. */
+    fun send() {
+        if (sending || !LogSync.configured(ctx) || !LogSync.internet(ctx)) return
+        sending = true
+        try {
+            while (true) {
+                val batch = queued().take(BATCH)
+                if (batch.isEmpty()) { say("all sent"); return }
+                val body = JSONObject().put("positions", JSONArray(batch.map { JSONObject(it) })).toString().toByteArray()
+                val r = LogSync.post(ctx, "/api/positions", body, "application/json") ?: run { say("server unreachable, will retry"); return }
+                when (r.first) {
+                    200, 201 -> { dropFirst(batch.size); DataHub.prefs.edit().putLong(P_LAST, System.currentTimeMillis()).apply()
+                        val bad = try { JSONObject(r.second).optJSONArray("rejected")?.length() ?: 0 } catch (_: Exception) { 0 }
+                        if (bad > 0) ConnLog.add("Tracker: the server refused $bad of ${batch.size} rows") }
+                    400, 413 -> { dropFirst(batch.size); say("server said ${r.first}: batch dropped") }
+                    401 -> { say("the server refused the token: pair again"); return }
+                    else -> { say("server said ${r.first}, will retry"); return }
+                }
+            }
+        } catch (e: Exception) { say("send failed: " + (e.message ?: e.javaClass.simpleName))
+        } finally { sending = false }
+    }
+
+    private fun say(msg: String) { DataHub.prefs.edit().putString(P_MSG, msg).apply() }
+
+    /** For Settings: on/off, rows waiting, last sent, last message. */
+    fun stateJson(): String = JSONObject().put("on", enabled()).put("waiting", queued().size)
+        .put("last", DataHub.prefs.getLong(P_LAST, 0)).put("msg", DataHub.prefs.getString(P_MSG, "") ?: "").toString()
+}
