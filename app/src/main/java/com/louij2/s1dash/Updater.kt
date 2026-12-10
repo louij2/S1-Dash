@@ -187,7 +187,7 @@ object Updater {
         val r = release ?: return "Check for updates first"
         val f = apkFile(act, r.version)
         if (!f.exists()) return "Download it first"
-        val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed") ?: 0.0
+        val kmh = DataHub.liveGet("ecuSpeed") ?: DataHub.liveGet("speed") ?: 0.0
         if (kmh > 3) return "Stop the car first: the dash restarts while it updates"
         if (Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) {
             act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + act.packageName)))

@@ -94,7 +94,7 @@ class GSensor(private val ctx: Context) : SensorEventListener {
 
     override fun onSensorChanged(e: SensorEvent) {
         val now = System.currentTimeMillis()
-        val speed = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
+        val speed = DataHub.liveGet("ecuSpeed") ?: DataHub.liveGet("speed")
         val g = frame.feed(doubleArrayOf(e.values[0].toDouble(), e.values[1].toDouble(), e.values[2].toDouble()), rotation(), speed, now) ?: return
         if (now - lastPut < 50) return
         lastPut = now

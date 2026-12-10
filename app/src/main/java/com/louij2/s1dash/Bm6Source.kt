@@ -149,7 +149,7 @@ class Bm6Source(private val ctx: Context, private val mac: String) {
                 DataHub.put("bmSoc", l.soc.toDouble())
                 DataHub.put("bmCharging", if (l.charging) 1.0 else 0.0)
             }
-            alert(watch.update(DataHub.get("bmVolts"), DataHub.get("battery"), DataHub.get("hxVolts"), DataHub.get("rpm")))
+            alert(watch.update(DataHub.liveGet("bmVolts"), DataHub.liveGet("battery"), DataHub.liveGet("hxVolts"), DataHub.liveGet("rpm")))
             if (now - last > 10_000 && now - asked > 10_000) { write(Bm6.LIVE); asked = now }
             if (now - last > 30_000) { say("stopped sending: reconnecting"); return }
         }

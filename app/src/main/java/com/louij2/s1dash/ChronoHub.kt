@@ -46,7 +46,7 @@ object ChronoHub {
                 val now = System.currentTimeMillis()
                 if (now - (lastFix?.t ?: 0L) > 2000) {
                     val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
-                    if (kmh != null) synchronized(this) { perf.feed(now, kmh / 3.6).forEach { logResult(it, "ECU speed") } }
+                    if (kmh != null) synchronized(this) { perf.feed(now, kmh / 3.6).forEach { logResult(it, if (DataHub.replaying) "replayed log" else "ECU speed") } }
                 }
                 try { Thread.sleep(100) } catch (_: InterruptedException) { break }
             }

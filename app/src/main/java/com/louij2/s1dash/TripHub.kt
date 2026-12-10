@@ -27,10 +27,11 @@ object TripHub {
         thread = Thread({
             while (running) {
                 try {
-                    val rpm = DataHub.get("rpm") ?: DataHub.get("ohRpm")
-                    val bm = DataHub.get("bmVolts")
-                    val engine = (rpm != null && rpm > 400) || DataHub.get("bmCharging") == 1.0 || (rpm == null && bm != null && bm > 13.3)
-                    val kmh = DataHub.get("gpsSpeed") ?: DataHub.get("ecuSpeed") ?: DataHub.get("speed")
+                    // Real readings only: a replayed log (#1301) never starts a trip or tells the tracker the engine runs.
+                    val rpm = DataHub.liveGet("rpm") ?: DataHub.liveGet("ohRpm")
+                    val bm = DataHub.liveGet("bmVolts")
+                    val engine = (rpm != null && rpm > 400) || DataHub.liveGet("bmCharging") == 1.0 || (rpm == null && bm != null && bm > 13.3)
+                    val kmh = DataHub.liveGet("gpsSpeed") ?: DataHub.liveGet("ecuSpeed") ?: DataHub.liveGet("speed")
                     val now = System.currentTimeMillis()
                     rec.tick(now, engine, ChronoHub.lastFix(), kmh)?.let(::finished)
                     TrackSender.tick(now, engine, ChronoHub.lastFix())

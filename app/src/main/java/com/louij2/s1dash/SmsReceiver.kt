@@ -110,9 +110,9 @@ class SmsReceiver : BroadcastReceiver() {
             val spot = TrackSender.savedFrom(DataHub.prefs.getString("trackSaved", null))?.spot
             val parked = try { DataHub.prefs.getString("parked", null)?.let { JSONArray(it) } } catch (_: Exception) { null }
             val parkedAt = parked?.optLong(0)
-            val rpm = DataHub.get("rpm") ?: DataHub.get("ohRpm")
-            val engine = rpm?.let { it > 400 } ?: DataHub.get("bmCharging")?.let { it == 1.0 }
-            val v = DataHub.get("bmVolts")
+            val rpm = DataHub.liveGet("rpm") ?: DataHub.liveGet("ohRpm")
+            val engine = rpm?.let { it > 400 } ?: DataHub.liveGet("bmCharging")?.let { it == 1.0 }
+            val v = DataHub.liveGet("bmVolts")
             return when {
                 live != null -> SmsCommand.Car(live.lat, live.lon, live.acc, live.t, live.speed * 3.6, engine, v, parkedAt)
                 spot != null -> SmsCommand.Car(spot.lat, spot.lon, spot.acc, spot.t, null, engine, v, parkedAt)

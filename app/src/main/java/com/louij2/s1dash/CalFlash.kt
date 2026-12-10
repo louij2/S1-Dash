@@ -121,7 +121,7 @@ object CalFlash {
 
     private fun preflight(n: Int) = CalRules.preflight(
         DataHub.setting("demo") == "1", simosIntent() != null, DataHub.status["ecu"],
-        DataHub.get("rpm"), DataHub.get("ecuSpeed"), DataHub.get("battery"),
+        DataHub.liveGet("rpm"), DataHub.liveGet("ecuSpeed"), DataHub.liveGet("battery"),
         DataHub.ecuPart, meta(n)?.optString("box") ?: "", codes(DataHub.ecuDtcJson) != null,
         intact ?: slotIntact(n).also { intact = it },
     )
@@ -206,7 +206,7 @@ object CalFlash {
     }
 
     private fun verifyChecks(): List<CalRules.Check> {
-        idle.update(System.currentTimeMillis(), DataHub.get("rpm"), DataHub.get("stft"), DataHub.get("ltft"), DataHub.get("knockAvg"))
+        idle.update(System.currentTimeMillis(), DataHub.liveGet("rpm"), DataHub.liveGet("stft"), DataHub.liveGet("ltft"), DataHub.liveGet("knockAvg"))
         return CalRules.afterFlash(
             DataHub.status["ecu"], prefs.getString("flashPart", null), DataHub.ecuPart,
             prefs.getString("flashLog", null), DataHub.ecuFlashLog,

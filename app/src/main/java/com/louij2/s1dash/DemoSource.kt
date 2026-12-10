@@ -18,6 +18,7 @@ class DemoSource {
     fun stop() {
         running = false
         thread?.interrupt()
+        try { thread?.join(500) } catch (_: InterruptedException) {}   // no reading lands after it's stopped
     }
 
     private fun loop() {

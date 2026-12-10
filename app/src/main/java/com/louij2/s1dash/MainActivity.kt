@@ -111,12 +111,20 @@ class MainActivity : Activity() {
             LogSync.setSimosFolder(this, uri)
             web.evaluateJavascript("window.logSyncChanged && window.logSyncChanged()", null)
         }
+        if (requestCode == PICK_REPLAY && resultCode == RESULT_OK && uri != null) {
+            Thread({ replayChanged(Replay.fromUri(this, uri)) }, "s1-replay-file").start()
+        }
         if (requestCode == PICK_PHOTO && resultCode == RESULT_OK && uri != null) {
             Thread({
                 val err = CarPhoto.store(this, uri)
                 runOnUiThread { web.evaluateJavascript("window.carPhotoChanged && window.carPhotoChanged(" + JSONObject.quote(err ?: "") + ")", null) }
             }, "car-photo").start()
         }
+    }
+
+    /** A replay was loaded (or not): "" or why not, for the replay bar (#1301). */
+    private fun replayChanged(err: String) = runOnUiThread {
+        web.evaluateJavascript("window.replayChanged && window.replayChanged(" + JSONObject.quote(err) + ")", null)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -371,6 +379,34 @@ class MainActivity : Activity() {
         @JavascriptInterface fun calCancel() = CalFlash.cancel()
         @JavascriptInterface fun calFinalise() = CalFlash.finalise()
 
+        // Replay a real log (#1301): a CSV on this unit or a log on s1-logs, on every screen; stops when real data comes in.
+        @JavascriptInterface fun replayState(): String = Replay.stateJson()
+        /** The newest s1-logs logs, in the background; the result arrives in window.replayLogsResult(json). */
+        @JavascriptInterface fun replayLogs() {
+            Thread({
+                val r = Replay.serverList(this@MainActivity)
+                runOnUiThread { web.evaluateJavascript("window.replayLogsResult && window.replayLogsResult(" + JSONObject.quote(r) + ")", null) }
+            }, "s1-replay-list").start()
+        }
+        /** Downloads and plays an s1-logs log; "" or why not arrives in window.replayChanged(text). */
+        @JavascriptInterface fun replayOpenLog(id: Int, name: String) {
+            Thread({ replayChanged(Replay.fromServer(this@MainActivity, id, name)) }, "s1-replay-get").start()
+        }
+        @Suppress("DEPRECATION")
+        @JavascriptInterface fun replayOpenFile() = runOnUiThread {
+            try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_REPLAY) } catch (_: Exception) {}
+        }
+        /** The built-in sample (the UI reads sample-replay.js and hands its text over). "" or why not. */
+        @JavascriptInterface fun replayOpenText(text: String, name: String): String = Replay.fromText(text, name)
+        /** "" when it plays, else why not. */
+        @JavascriptInterface fun replayPlay(): String = Replay.play()
+        @JavascriptInterface fun replayPause() = Replay.pause()
+        @JavascriptInterface fun replayStop() = Replay.stop()
+        @JavascriptInterface fun replayClose() = Replay.close()
+        @JavascriptInterface fun replaySpeed(x: Double) = Replay.speed(x)
+        @JavascriptInterface fun replaySeek(ms: Double) = Replay.seek(ms)
+        @JavascriptInterface fun replayLoop(on: Boolean) = Replay.loop(on)
+
         /** Reconnect the dongle after coming back from SimosTools. */
         @JavascriptInterface fun reconnect() = DataHub.restartSources()
     }
@@ -380,6 +416,7 @@ private const val PICK_SLOT = 100
 private const val PICK_PHOTO = 90
 private const val PICK_SIMOS = 91
 private const val PICK_LOGDIR = 92
+private const val PICK_REPLAY = 93
 private const val OWNER = "screen"
 
 object BuildConfigInfo {

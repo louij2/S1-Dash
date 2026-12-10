@@ -86,7 +86,8 @@ class S1CarService : MediaBrowserServiceCompat() {
     }
 
     private fun units() = CarRows.Units(DataHub.setting("unitPressure"), DataHub.setting("unitTemp"), DataHub.setting("unitSpeed"))
-    private fun liveRows() = CarRows.live({ DataHub.get(it) }, DataHub.status["ecu"], DataHub.status["oh"], units(),
+    private fun liveRows() = (if (DataHub.replaying) listOf(CarRows.Row("w:replay", "REPLAY", "A recorded log, not the car", "Warnings")) else emptyList()) +
+        CarRows.live({ DataHub.get(it) }, DataHub.status["ecu"], DataHub.status["oh"], units(),
         DataHub.setting("boostTarget").toDoubleOrNull() ?: 1.8)
     private fun engineRows() = CarRows.engine({ DataHub.get(it) }, units())
     private fun modeRows() = CarRows.modes(DataHub.get("hxMode")?.toInt(), DataHub.status["oh"])
