@@ -86,7 +86,9 @@ object TrackSender {
     private fun append(rows: List<TrackPlan.Row>) = synchronized(lock) {
         val f = file()
         val before = countLocked()      // before the append, or a first read counts the new rows twice
-        f.appendText(rows.joinToString("") { rowJson(it).toString() + "\n" })
+        // A row cut short (app killed mid-write) must not glue itself to the next one.
+        val lead = if (f.exists() && f.length() > 0 && f.readBytes().last() != '\n'.code.toByte()) "\n" else ""
+        f.appendText(lead + rows.joinToString("") { rowJson(it).toString() + "\n" })
         count = before + rows.size
         if (count > MAX_QUEUE) {     // way over: keep the newest
             val keep = f.readLines().filter { it.isNotBlank() }.takeLast(MAX_QUEUE)
@@ -119,7 +121,11 @@ object TrackSender {
             while (true) {
                 val batch = queued().take(BATCH)
                 if (batch.isEmpty()) { say("all sent"); return }
-                val body = JSONObject().put("positions", JSONArray(batch.map { JSONObject(it) })).toString().toByteArray()
+                // One unreadable row (half-written when the app was killed) used to stop the whole queue for good.
+                val rows = batch.mapNotNull { try { JSONObject(it) } catch (_: Exception) { null } }
+                if (rows.size < batch.size) ConnLog.add("Tracker: skipped ${batch.size - rows.size} unreadable queued rows")
+                if (rows.isEmpty()) { dropFirst(batch.size); continue }
+                val body = JSONObject().put("positions", JSONArray(rows)).toString().toByteArray()
                 val r = LogSync.post(ctx, "/api/positions", body, "application/json") ?: run { say("server unreachable, will retry"); return }
                 when (r.first) {
                     200, 201 -> { dropFirst(batch.size); DataHub.prefs.edit().putLong(P_LAST, System.currentTimeMillis()).apply()
