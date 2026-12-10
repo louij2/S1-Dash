@@ -90,6 +90,9 @@ object LogSync {
 
     /** Right away when there's a network (after a log ends, or "Sync now"). */
     fun kick(ctx: Context) {
+        // The shared copy (Documents/S1Dash/logs) doesn't wait for pairing or a network.
+        val app = ctx.applicationContext
+        Thread({ try { mirror(app) } catch (_: Exception) {} }, "s1-logmirror").start()
         if (!configured(ctx)) return
         val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         WorkManager.getInstance(ctx).enqueueUniqueWork("logsync-now", ExistingWorkPolicy.REPLACE,
@@ -275,7 +278,7 @@ object LogSync {
     // ---------- the shared copy ----------
 
     /** Copies finished S1 Dash logs to Documents/S1Dash/logs once each, so they outlive the app. Best effort. */
-    private fun mirror(ctx: Context) {
+    @Synchronized private fun mirror(ctx: Context) {
         val p = prefs(ctx)
         val have = p.getStringSet(P_MIRRORED, emptySet()) ?: emptySet()
         val now = System.currentTimeMillis()

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S1 Dash talks to devices and servers its owner runs: OpenHaldex over plain HTTP on the car's Wi-Fi, and
+     log upload / tracker / backups over HTTPS. A self-hosted server often has a certificate from the owner's
+     own CA, installed on the unit under Settings › Security › Install a certificate › CA certificate. Android
+     apps ignore such CAs unless they opt in, so S1 Dash does. Cleartext stays allowed as before
+     (usesCleartextTraffic is ignored once this file exists), because OpenHaldex has no HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
