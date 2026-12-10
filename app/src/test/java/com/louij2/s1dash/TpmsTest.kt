@@ -240,3 +240,12 @@ class TpmsTest {
         assertEquals("Tyre front left low: 29.0 psi, set 33.4 psi", a[0].text)
     }
 }
+
+class TpmsChipListTest {
+    /** The code's chip list and device_filter.xml must stay the same list. */
+    @org.junit.Test fun chipListMatchesDeviceFilter() {
+        val xml = java.io.File("src/main/res/xml/device_filter.xml").readText()
+        val inXml = Regex("""vendor-id="(\d+)" product-id="(\d+)"""").findAll(xml).map { it.groupValues[1].toInt() to it.groupValues[2].toInt() }.toSet()
+        org.junit.Assert.assertEquals(inXml, TpmsUsbSource.RECEIVER_CHIPS)
+    }
+}

@@ -250,11 +250,25 @@ class TpmsUsbSource(private val ctx: Context, private val baud: Int, private val
         DataHub.status["tpms"] = s
     }
 
+    companion object {
+        const val PERMISSION = "com.louij2.s1dash.USB_PERMISSION"
+        /** Same list as res/xml/device_filter.xml (vendor id to product id). */
+        val RECEIVER_CHIPS = setOf(
+            0x1A86 to 0x7523, 0x1A86 to 0x5523, 0x1A86 to 0x7522, 0x1A86 to 0x55D4, // CH340 / CH341 / CH340K / CH9102
+            0x10C4 to 0xEA60, 0x10C4 to 0xEA70,                                       // CP2102 / CP2105
+            0x067B to 0x2303, 0x067B to 0x23A3,                                       // PL2303 / PL2303GC
+            0x0403 to 0x6001, 0x0403 to 0x6015,                                       // FTDI FT232R / FT-X
+        )
+    }
+
     private fun loop() {
         val um = ctx.getSystemService(Context.USB_SERVICE) as UsbManager
         try {
             while (running) {
+                // Only the USB-serial chips in res/xml/device_filter.xml: the prober also matches any CDC device by class,
+                // and the head unit's CarPlay box or CAN interface must never be asked for, opened or have DTR set.
                 val drivers = try { UsbSerialProber.getDefaultProber().findAllDrivers(um) } catch (_: Exception) { emptyList() }
+                    .filter { (it.device.vendorId to it.device.productId) in RECEIVER_CHIPS }
                 if (drivers.isEmpty()) {
                     val others = um.deviceList.values.joinToString(", ") { id(it) }
                     say("receiver not found" + if (others.isNotEmpty()) " (USB: $others)" else ": plugged in?")
@@ -299,7 +313,6 @@ class TpmsUsbSource(private val ctx: Context, private val baud: Int, private val
 
     private fun id(d: UsbDevice) = "%04X:%04X".format(d.vendorId, d.productId)
 
-    companion object { const val PERMISSION = "com.louij2.s1dash.USB_PERMISSION" }
 }
 
 /**
