@@ -50,7 +50,7 @@ object DataHub {
         "bridgePassword" to "",       // the bridge's adapter password as set in SimosTools; empty = its default
         "dtcIndicator" to "1",
         "boostTarget" to "1.8",       // expected peak boost, bar, marked on the dial
-        "autoLog" to "off",           // off | cruise | pedal | either: record on its own, like SimosTools (#1038)
+        "autoLog" to "pedal",         // off | cruise | pedal | either: record on its own, like SimosTools (#1038). WOT by default: with a map-switch patch the cruise stalk is the map menu
         "carplayPkg" to "",           // the head unit's CarPlay app, picked in Settings (#1060)
         "carplayName" to "",
         "returnBubble" to "1",        // floating "S1" button over other apps to come back
