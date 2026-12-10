@@ -40,6 +40,7 @@ object TrackSender {
         r.acc?.let { put("accuracy_m", Math.round(it * 10) / 10.0) }
         r.kmh?.let { put("speed_kmh", Math.round(it * 10) / 10.0) }
         r.heading?.let { put("heading", Math.round(it).toDouble()) }
+        r.volts?.let { put("volts", Math.round(it * 100) / 100.0) }
         r.ignition?.let { put("ignition", it) }
         r.event?.let { put("event", it) }
         if (r.extra.isNotEmpty()) put("extra", JSONObject(r.extra))
@@ -60,7 +61,10 @@ object TrackSender {
     fun tick(now: Long, engine: Boolean, fix: Geo.Fix?) {
         if (!enabled()) { plan = null; return }
         val p = plan ?: TrackPlan(savedFrom(DataHub.prefs.getString(P_SAVED, null))).also { plan = it }
-        val rows = p.tick(now, engine, fix, LogSync.internet(ctx))
+        // "online" = mobile data or Wi-Fi with real internet underneath: Tailscale stays up as a network
+        // after the mobile data dies, so the VPN alone doesn't count here (it would hide jamming).
+        val volts = DataHub.get("bmVolts")
+        val rows = p.tick(now, engine, fix, LogSync.underlyingOnline(ctx)).map { if (now - it.t < 3000) it.copy(volts = volts) else it }
         if (rows.isNotEmpty()) {
             append(rows)
             DataHub.prefs.edit().putString(P_SAVED, savedJson(p.saved())).apply()
@@ -70,12 +74,23 @@ object TrackSender {
         if (now - lastSend >= SEND_MS || rows.any { it.event != null }) { lastSend = now; io.execute { send() } }
     }
 
+    /** Rows in the queue file, kept in memory (read once) so the Settings status doesn't re-read the file. */
+    @Volatile private var count = -1
+
+    private fun countLocked(): Int {
+        if (count < 0) count = if (file().exists()) file().readLines().count { it.isNotBlank() } else 0
+        return count
+    }
+
     private fun append(rows: List<TrackPlan.Row>) = synchronized(lock) {
         val f = file()
+        val before = countLocked()      // before the append, or a first read counts the new rows twice
         f.appendText(rows.joinToString("") { rowJson(it).toString() + "\n" })
-        if (f.length() > MAX_QUEUE * 200L) {     // way over: keep the newest
-            val lines = f.readLines()
-            if (lines.size > MAX_QUEUE) f.writeText(lines.takeLast(MAX_QUEUE).joinToString("") { it + "\n" })
+        count = before + rows.size
+        if (count > MAX_QUEUE) {     // way over: keep the newest
+            val keep = f.readLines().filter { it.isNotBlank() }.takeLast(MAX_QUEUE)
+            f.writeText(keep.joinToString("") { it + "\n" })
+            count = keep.size
         }
     }
 
@@ -84,6 +99,7 @@ object TrackSender {
     private fun dropFirst(n: Int) = synchronized(lock) {
         val rest = queued().drop(n)
         file().writeText(rest.joinToString("") { it + "\n" })
+        count = rest.size
     }
 
     /** Sends the queue in batches. On the tracker's own thread; never blocks the trips loop. */
@@ -112,6 +128,6 @@ object TrackSender {
     private fun say(msg: String) { DataHub.prefs.edit().putString(P_MSG, msg).apply() }
 
     /** For Settings: on/off, rows waiting, last sent, last message. */
-    fun stateJson(): String = JSONObject().put("on", enabled()).put("waiting", queued().size)
+    fun stateJson(): String = JSONObject().put("on", enabled()).put("waiting", synchronized(lock) { countLocked() })
         .put("last", DataHub.prefs.getLong(P_LAST, 0)).put("msg", DataHub.prefs.getString(P_MSG, "") ?: "").toString()
 }
