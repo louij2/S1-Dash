@@ -33,6 +33,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         DataHub.init(this)
         LogSync.schedule(this)
+        LogSync.kick(this)   // copies any finished logs to Documents/S1Dash/logs, and uploads if paired
         CalFlash.init(this)
 
         web = WebView(this)
