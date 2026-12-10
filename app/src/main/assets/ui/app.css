@@ -356,9 +356,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .trk .pk { fill: #4f8ff7; } .trk .ot { fill: #f0a030; } .trk text { fill: var(--fg, #ddd); font: 600 14px system-ui, sans-serif; }
 
 /* Settings: a page list, then pages that fit the screen (two rows to a line, .wide takes the line) */
-.set-tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 76px; gap: 8px; padding-top: 2px; }
-.set-tile { border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; min-width: 0; }
-.set-tile b { font-weight: 400; font-size: 22px; }
+.set-tiles { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 64px; gap: 6px; padding-top: 2px; }
+.set-tile { border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px; cursor: pointer; min-width: 0; }
+.set-tile b { font-weight: 400; font-size: 21px; }
 .set-tile span { color: var(--text-dim); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-tile.alert { border-color: var(--amber); } .set-tile.alert span { color: var(--amber); }
 .set-tile:active { border-color: var(--red); background: var(--red-dark); }
