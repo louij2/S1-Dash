@@ -129,7 +129,14 @@
       logState: function () { return JSON.stringify(demoLog); },
       logSyncNow: function () { demoLog.running = true; demoLog.msg = "sending"; setTimeout(function () { demoLog.running = false; demoLog.pending = 0; demoLog.last = Date.now(); demoLog.msg = "sent 3"; }, 1500); },
       logForget: function () { demoLog.paired = null; },
-      trackState: function () { return JSON.stringify({ on: false, waiting: 0, last: 0, msg: "" }); },
+      trackerScreen: function () {
+        var n = Date.now();
+        return JSON.stringify({ on: settings.trackCar === "1", waiting: 0, last: n - 40000, msg: "all sent", paired: true,
+          events: [{ t: n - 3600000, e: "parked", x: {} }, { t: n - 5400000, e: "ignition_on", x: {} }, { t: n - 86400000, e: "gps_lost", x: {} }],
+          sms: [{ t: n - 7200000, m: "answered WHERE to …123" }],
+          others: { at: n - 30000, list: [{ device: "t1000", source: "lorawan", ts: new Date(n - 1500000).toISOString(), lat: 48.8020, lon: 11.4130, extra: { battery: 76 } }] } });
+      },
+      trackState: function () { return JSON.stringify({ on: settings.trackCar === "1", waiting: 0, last: Date.now() - 40000, msg: "all sent" }); },
       smsState: function () { return JSON.stringify({ on: settings.smsEnabled === "1", phone: true, allowed: false, pin: !!demoSmsPin, numbers: (settings.smsNumbers || "").split(/[,;\n]+/).filter(function (n) { return n.replace(/\D/g, "").length >= 6; }).length, msg: "" }); },
       setSmsPin: function (pin) { if (!/^\d{4,}$/.test(pin)) return "The PIN is 4 or more digits"; demoSmsPin = true; return ""; },
       logPair: function (s, code, dev) { setTimeout(function () { if (code === "123456") { demoLog.paired = dev || "S1 Dash"; demoLog.server = s; demoLog.msg = "paired"; } window.logPairResult(code === "123456" ? "" : "Wrong or expired code: make a new one"); }, 600); },
@@ -1650,10 +1657,61 @@
   function distText(km) { return settings.unitSpeed === "mph" ? (km / 1.609344).toFixed(1) + " mi" : km.toFixed(1) + " km"; }
   function speedText(kmh) { return settings.unitSpeed === "mph" ? Math.round(kmh / 1.609344) + " mph" : Math.round(kmh) + " km/h"; }
   function dur(ms) { var m = Math.round(ms / 60000); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + pad2(m % 60); }
+  var EVENT_NAMES = { ignition_on: "Engine on", ignition_off: "Engine off", parked: "Parked", moved_while_off: "Moved while off",
+    gps_lost: "GPS lost", jamming_suspected: "Jamming suspected", heartbeat: "Still powered" };
+  function distM(a, b) {
+    var k = Math.PI / 180, x = (b[1] - a[1]) * k * Math.cos((a[0] + b[0]) / 2 * k), y = (b[0] - a[0]) * k;
+    return Math.sqrt(x * x + y * y) * 6371000;
+  }
+  function distShort(m) { return m < 1000 ? Math.round(m) + " m" : distText(m / 1000); }
+  /** The trip, the parked spot and the other trackers, north up, no map tiles (nothing leaves the device). */
+  function miniMap(pts, parked, others) {
+    var all = pts.map(function (p) { return [p[1], p[2]]; });
+    var ref = all.length ? all[all.length - 1] : parked ? [parked[1], parked[2]] : null;
+    if (parked) all.push([parked[1], parked[2]]);
+    var near = (others || []).filter(function (t) { return ref && t.lat != null && distM(ref, [t.lat, t.lon]) < 20000; });
+    near.forEach(function (t) { all.push([t.lat, t.lon]); });
+    if (!all.length) return "";
+    var la = all.map(function (p) { return p[0]; }), lo = all.map(function (p) { return p[1]; });
+    var minLa = Math.min.apply(null, la), maxLa = Math.max.apply(null, la), minLo = Math.min.apply(null, lo), maxLo = Math.max.apply(null, lo);
+    var k = Math.cos((minLa + maxLa) / 2 * Math.PI / 180), w = Math.max(0.002, (maxLo - minLo) * k), hg = Math.max(0.002, maxLa - minLa), W = 700, H = 150;
+    var sc = Math.min((W - 40) / w, (H - 30) / hg);
+    function x(p) { return (20 + (p[1] - minLo) * k * sc + (W - 40 - w * sc) / 2).toFixed(1); }
+    function y(p) { return (H - 15 - (p[0] - minLa) * sc - (H - 30 - hg * sc) / 2).toFixed(1); }
+    var g = "";
+    if (pts.length > 1) g += '<polyline class="line" points="' + pts.map(function (p) { return x([p[1], p[2]]) + "," + y([p[1], p[2]]); }).join(" ") + '"/>';
+    if (parked) { var pp = [parked[1], parked[2]]; g += '<circle class="pk" r="7" cx="' + x(pp) + '" cy="' + y(pp) + '"/><text x="' + (+x(pp) + 10) + '" y="' + (+y(pp) + 5) + '">P</text>'; }
+    near.forEach(function (t) { var q = [t.lat, t.lon]; g += '<circle class="ot" r="6" cx="' + x(q) + '" cy="' + y(q) + '"/><text x="' + (+x(q) + 9) + '" y="' + (+y(q) + 5) + '">' + esc(t.device) + "</text>"; });
+    if (pts.length) { var e = pts[pts.length - 1]; g += '<circle class="b" r="6" cx="' + x([e[1], e[2]]) + '" cy="' + y([e[1], e[2]]) + '"/>'; }
+    return '<div class="trk mini"><svg viewBox="0 0 ' + W + " " + H + '">' + g + "</svg></div>";
+  }
+  function trackerBlock(o) {
+    if (typeof B.trackerScreen !== "function") return "";
+    var t = parseOr("trackerScreen") || {}, now = Date.now(), on = settings.trackCar === "1";
+    var pts = (o.openPts && o.openPts.length ? o.openPts : ((o.trips || [])[0] || {}).pts) || [];
+    var others = (t.others && t.others.list) || [];
+    var h = miniMap(pts, o.parked, others);
+    h += '<div class="row" id="trk-toggle"><span class="box' + (on ? " on" : "") + '"></span>Track the car<span class="sub">' +
+      esc(on ? trackLine() : (t.paired ? "off" : "pair s1-logs first (Settings › Logs & upload)")) + "</span></div>";
+    var ev = (t.events || []).slice(0, 4);
+    if (ev.length) h += ev.map(function (e) {
+      var d = e.x && e.x.metres ? " · " + distShort(e.x.metres) : "";
+      return '<div class="row' + (/moved|jamming/.test(e.e) ? " alert" : "") + '">' + esc(EVENT_NAMES[e.e] || e.e) + '<span class="sub">' + ago((now - e.t) / 1000) + d + "</span></div>";
+    }).join("");
+    (t.sms || []).slice(0, 2).forEach(function (m) { h += '<div class="row">Text<span class="sub">' + esc(m.m) + " · " + ago((now - m.t) / 1000) + "</span></div>"; });
+    others.forEach(function (r) {
+      var ref = o.parked ? [o.parked[1], o.parked[2]] : null, age = (now - Date.parse(r.ts)) / 1000;
+      var bits = [r.source, ago(age)];
+      if (ref && r.lat != null) bits.push(distShort(distM(ref, [r.lat, r.lon])) + " from P");
+      if (r.extra && r.extra.battery != null) bits.push(r.extra.battery + " %");
+      h += '<div class="row">' + esc(r.device) + '<span class="sub">' + esc(bits.join(" · ")) + "</span></div>";
+    });
+    return h;
+  }
   function renderTrips() {
     var o = {};
     try { o = JSON.parse(B.trips ? B.trips() : "{}"); } catch (e) {}
-    var now = Date.now(), h = "";
+    var now = Date.now(), h = trackerBlock(o);
     if (o.parked) {
       var p = o.parked;
       h += '<div class="park"><div class="t">Parked ' + ago((now - p[0]) / 1000) + '</div><div class="s">' + p[1].toFixed(5) + ", " + p[2].toFixed(5) + " · " + when(new Date(p[0]).toISOString()) +
@@ -1664,6 +1722,7 @@
       return '<div class="row" data-trip="' + i + '">' + when(new Date(t.start).toISOString()) + '<span class="sub">' + dur(t.end - t.start) + " · " + distText(t.km) + " · top " + speedText(t.maxKmh) + '</span><span class="chev">›</span></div>';
     }).join("") : '<div class="row dim">No trips yet</div>');
     $("trip-list").innerHTML = h;
+    if ($("trk-toggle")) $("trk-toggle").onclick = function () { var v = settings.trackCar === "1" ? "0" : "1"; B.setSetting("trackCar", v); settings.trackCar = v; renderTrips(); };
     if ($("park-map")) $("park-map").onclick = function () { B.openMap(o.parked[1], o.parked[2]); };
     var rows = document.querySelectorAll("#trip-list [data-trip]");
     for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { showTrack(o.trips[+this.getAttribute("data-trip")]); };

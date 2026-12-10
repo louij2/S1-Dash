@@ -246,6 +246,10 @@ object LogSync {
                 it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } == true }
     }
 
+    /** GET from the paired server with this device's token. Null = no internet or no answer. */
+    fun get(ctx: Context, path: String): Pair<Int, String>? =
+        if (!configured(ctx)) null else http(ctx, "GET", server(ctx) + path, null, null, prefs(ctx).getString(P_TOKEN, null))
+
     /** POST to the paired server with this device's token (the tracker, #1263). Null = no internet or no answer. */
     fun post(ctx: Context, path: String, body: ByteArray, type: String): Pair<Int, String>? =
         if (!configured(ctx)) null else http(ctx, "POST", server(ctx) + path, body, type, prefs(ctx).getString(P_TOKEN, null))

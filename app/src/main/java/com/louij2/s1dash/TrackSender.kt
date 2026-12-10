@@ -68,6 +68,7 @@ object TrackSender {
         if (rows.isNotEmpty()) {
             append(rows)
             DataHub.prefs.edit().putString(P_SAVED, savedJson(p.saved())).apply()
+            remember(rows.filter { it.event != null && it.event != "heartbeat" })
             rows.firstOrNull { it.event == "heartbeat" && it.extra["n"] == 1 }?.let { ConnLog.add("Tracker: still powered 5 min after the engine stopped") }
             rows.firstOrNull { it.event == "moved_while_off" }?.let { ConnLog.add("Tracker: the car moved ${it.extra["metres"]} m while it was off") }
         }
@@ -134,6 +135,46 @@ object TrackSender {
     }
 
     private fun say(msg: String) { DataHub.prefs.edit().putString(P_MSG, msg).apply() }
+
+    // ---------- for the Trips & tracker screen ----------
+
+    private const val P_EVENTS = "trackEvents"
+    private const val P_OTHERS = "trackOthers"
+    @Volatile private var othersAt = 0L
+
+    /** The last 20 events this unit raised (ignition, parked, moved, GPS lost, jamming, texts), newest first. */
+    private fun remember(rows: List<TrackPlan.Row>) {
+        if (rows.isEmpty()) return
+        val old = try { JSONArray(DataHub.prefs.getString(P_EVENTS, "[]")) } catch (_: Exception) { JSONArray() }
+        val all = rows.reversed().map { JSONObject().put("t", it.t).put("e", it.event).put("x", JSONObject(it.extra)) } +
+            (0 until old.length()).map { old.getJSONObject(it) }
+        DataHub.prefs.edit().putString(P_EVENTS, JSONArray(all.take(20)).toString()).apply()
+    }
+
+    /** The other trackers (T1000, Find My, ...) from the server's /api/positions/latest; at most once a minute. */
+    fun refreshOthers() {
+        if (System.currentTimeMillis() - othersAt < 60_000 || !LogSync.configured(ctx)) return
+        othersAt = System.currentTimeMillis()
+        io.execute {
+            val r = LogSync.get(ctx, "/api/positions/latest") ?: return@execute
+            if (r.first == 200) try {
+                val me = DataHub.prefs.getString("logDeviceName", "") ?: ""
+                val a = JSONArray(r.second)
+                val keep = (0 until a.length()).map { a.getJSONObject(it) }
+                    .filter { val d = it.optString("device"); d != me && !d.startsWith("ha:") && it.optString("source") != "gps" }
+                DataHub.prefs.edit().putString(P_OTHERS, JSONObject().put("at", System.currentTimeMillis()).put("list", JSONArray(keep)).toString()).apply()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun screenJson(): String {
+        val o = JSONObject(stateJson())
+        o.put("events", try { JSONArray(DataHub.prefs.getString(P_EVENTS, "[]")) } catch (_: Exception) { JSONArray() })
+        o.put("others", try { JSONObject(DataHub.prefs.getString(P_OTHERS, null) ?: "{}") } catch (_: Exception) { JSONObject() })
+        o.put("paired", LogSync.configured(ctx))
+        o.put("sms", SmsReceiver.logJson())
+        return o.toString()
+    }
 
     /** For Settings: on/off, rows waiting, last sent, last message. */
     fun stateJson(): String = JSONObject().put("on", enabled()).put("waiting", synchronized(lock) { countLocked() })
