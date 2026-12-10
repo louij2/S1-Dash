@@ -87,7 +87,9 @@ object TrackSender {
         val f = file()
         val before = countLocked()      // before the append, or a first read counts the new rows twice
         // A row cut short (app killed mid-write) must not glue itself to the next one.
-        val lead = if (f.exists() && f.length() > 0 && f.readBytes().last() != '\n'.code.toByte()) "\n" else ""
+        // Only the last byte: the queue can hold thousands of rows after a long time offline, and this runs every 5 s.
+        val lead = if (f.exists() && f.length() > 0 &&
+            java.io.RandomAccessFile(f, "r").use { it.seek(f.length() - 1); it.read() } != '\n'.code) "\n" else ""
         f.appendText(lead + rows.joinToString("") { rowJson(it).toString() + "\n" })
         count = before + rows.size
         if (count > MAX_QUEUE) {     // way over: keep the newest
