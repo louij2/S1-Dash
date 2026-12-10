@@ -142,7 +142,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -156,6 +156,39 @@
       { name: "openhaldex-2026-11-24T17-02-11Z.json", at: "2026-11-24T17:02:11Z", fw: "11.10.0", gen: 51, where: "both" },
       { name: "openhaldex-2026-11-13T09-30-00Z-3fa9c2d1e077.json", at: "2026-11-13T09:30:00Z", fw: "11.8.2", gen: 51, where: "server" }];
     var demoPaused = false, DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a2c91"/><stop offset="1" stop-color="#e0475b"/></linearGradient></defs><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="48" r="24" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5"/></svg>');
+    // Tyres (#982), like the app's simulator: warming up, the rear right with a slow puncture (low after
+    // about 3 minutes), then the rear left's sensor battery low. With ?still all four are fine, unless
+    // ?tyreleak: the front left leaking, the rear right low, the rear left's battery low. Alerts as Tpms.Watch.
+    function demoTyres(v, s, t) {
+      if (settings.demo !== "1" && (settings.tpmsSource || "off") === "off") return;
+      var still = /[?&]still/.test(location.search), leak = /[?&]tyreleak/.test(location.search);
+      var tf = parseFloat(settings.tpmsFront) || 230, tr = parseFloat(settings.tpmsRear) || 220, min = (still ? t : (Date.now() - t0) / 1000) / 60, warm = 1 - Math.exp(-min / 8);
+      var raw = [0, 1, 2, 3].map(function (w) {
+        var p = (w < 2 ? tf : tr) * (1 + 0.1 * warm) + (w % 2) * 2;
+        if (w === 3 && (leak || !still)) p = leak ? 190 + 20 * warm : 214 + 20 * warm - 3 * min;
+        if (w === 0 && leak) p = Math.max(100, 236 - min * 40);
+        var f = w === 2 && (leak || (!still && min > 2)) ? 1 : w === 0 && leak ? 2 : 0;
+        return { p: Math.round(Math.max(0, p) / 3.44) * 3.44, t: Math.round(14 + warm * (w < 2 ? 22 : 18) + w), f: f, age: (Math.floor(t) + w * 2) % 7, id: "1A2B3C0" + w };
+      });
+      var swap = { fr: [2, 3, 0, 1], lr: [1, 0, 3, 2], x: [3, 2, 1, 0] }[settings.tpmsSwap] || [0, 1, 2, 3];
+      var codes = ["FL", "FR", "RL", "RR"], names = ["front left", "front right", "rear left", "rear right"], alerts = [], ids = [];
+      var pu = settings.unitPressure;
+      function P(k) { return pu === "psi" ? (k * 0.145038).toFixed(1) + " psi" : pu === "kPa" ? k.toFixed(0) + " kPa" : (k / 100).toFixed(2) + " bar"; }
+      swap.forEach(function (ri, i) {
+        var w = raw[ri], c = codes[i], tgt = i < 2 ? tf : tr, n = "Tyre " + names[i];
+        v["tpms" + c] = w.p; v["tpmsT" + c] = w.t; v["tpmsA" + c] = w.age; v["tpmsB" + c] = w.f; ids.push(w.id);
+        if (w.f & 2) alerts.push({ code: "leak", wheel: i, level: 2, text: n + " leaking: " + P(w.p) + ", stop safely" });
+        if (w.p < tgt * 0.8) alerts.push({ code: "vlow", wheel: i, level: 2, text: n + " very low: " + P(w.p) + ", set " + P(tgt) });
+        else if (w.p < tgt * 0.9) alerts.push({ code: "low", wheel: i, level: 1, text: n + " low: " + P(w.p) + ", set " + P(tgt) });
+        else if (w.p > tgt * 1.3) alerts.push({ code: "high", wheel: i, level: 1, text: n + " high: " + P(w.p) + ", set " + P(tgt) });
+        if (w.f & 1) alerts.push({ code: "battery", wheel: i, level: 1, text: n + ": sensor battery low" });
+      });
+      var ORD = ["leak", "vlow", "hot", "low", "high", "lost", "battery"];
+      alerts.sort(function (a, b) { return b.level - a.level || ORD.indexOf(a.code) - ORD.indexOf(b.code) || a.wheel - b.wheel; });
+      codes.forEach(function (c, i) { v["tpmsS" + c] = alerts.reduce(function (m, a) { return a.wheel === i ? Math.max(m, a.level) : m; }, 0); });
+      s.tpms = "simulated"; s.tpmsIds = JSON.stringify(ids); s.tpmsAlerts = JSON.stringify(alerts);
+      s.tpmsAlert = alerts.length ? JSON.stringify(alerts[0]) : "";
+    }
     var t0 = Date.now(), peak = 0, logging = false, demoSlip = /[?&]slip/.test(location.search), demoGears = [1, 2, 3, 4, 5, 6];
     // Replay (#1301): ?replay=sample (the made-up log), ?replay=<url of a CSV>, or a file picked here. ?rpos=<s> starts
     // there (with ?still it stays there), ?rpstop pretends real data came in and stopped it.
@@ -225,8 +258,10 @@
         rpTick();
         var replaying = !!(rp.log && rp.running);
         if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
-        return JSON.stringify({ v: v, s: { mapSlot: "reading", oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
-          bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, replay: rpBrief() || undefined, t: Date.now() });
+        var out = { v: v, s: { mapSlot: "reading", oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
+          bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, replay: rpBrief() || undefined, t: Date.now() };
+        demoTyres(v, out.s, t);
+        return JSON.stringify(out);
       },
       settings: function () { return JSON.stringify(settings); },
       setSetting: function (k, v) { settings[k] = v; if (k === "demo" && v !== "2") rpClose(); try { localStorage.setItem("s1demo", JSON.stringify(settings)); } catch (e) {} },
@@ -601,6 +636,8 @@
   }
   /** [value, label, decimals] for x given in the metric unit src ("bar", "kPa", "°C", "km/h", "Nm"); dec = metric decimals. */
   function conv(src, x, dec) {
+    // Tyre pressures: kPa above the atmosphere (a gauge's reading), shown like boost in bar / psi / kPa.
+    if (src === "kPag") return conv("bar", x === undefined ? x : x / 100, dec);
     var p = unitOf("pressure");
     if (src === "bar" || src === "kPa") {
       var bar = src === "kPa" ? (x === undefined ? x : x / 100) : x;
@@ -772,29 +809,37 @@
     bmVolts: ["Battery (BM6)", "V", 2], bmSoc: ["Battery charge", "%", 0], bmTemp: ["Battery temp", "°C", 0],
     putSp: ["Pre-throttle target", "kPa", 0], lambdaSp: ["Lambda target", "λ", 2], torqueReq: ["Torque request", "Nm", 0],
     fpDiSp: ["Fuel DI target", "bar", 0], fpMpiSp: ["Fuel MPI target", "bar", 2], lpfpDuty: ["LPFP duty", "%", 0],
-    boostDev: ["Boost vs target", "bar", 2], lambdaDev: ["Lambda vs target", "λ", 2], fpDiDev: ["Fuel DI vs target", "bar", 0], fpMpiDev: ["Fuel MPI vs target", "bar", 2], clutchSlip: ["Clutch slip", "%", 1], clutchLoad: ["Clutch load est.", "%", 0]
+    boostDev: ["Boost vs target", "bar", 2], lambdaDev: ["Lambda vs target", "λ", 2], fpDiDev: ["Fuel DI vs target", "bar", 0], fpMpiDev: ["Fuel MPI vs target", "bar", 2], clutchSlip: ["Clutch slip", "%", 1], clutchLoad: ["Clutch load est.", "%", 0],
+    tpmsFL: ["Tyre front left", "kPag", 2], tpmsFR: ["Tyre front right", "kPag", 2], tpmsRL: ["Tyre rear left", "kPag", 2], tpmsRR: ["Tyre rear right", "kPag", 2],
+    tpmsTFL: ["Tyre temp FL", "°C", 0], tpmsTFR: ["Tyre temp FR", "°C", 0], tpmsTRL: ["Tyre temp RL", "°C", 0], tpmsTRR: ["Tyre temp RR", "°C", 0]
   };
   var ENGINE_KEYS = ["boost", "map", "mapSp", "ambient", "rpm", "iat", "coolant", "oil", "knockAvg", "knock1", "knock2", "knock3", "knock4",
     "timing", "wastegate", "put", "afr", "lambda", "stft", "ltft", "fpDi", "fpMpi", "pedal", "battery", "bmVolts", "bmSoc", "bmTemp", "ecuSpeed", "gear", "torque", "clutchSlip", "clutchLoad", "misfires", "turbo",
     "boostDev", "putSp", "lambdaSp", "lambdaDev", "torqueReq", "fpDiSp", "fpDiDev", "fpMpiSp", "fpMpiDev", "lpfpDuty",
-    "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts"];
+    "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts",
+    "tpmsFL", "tpmsFR", "tpmsRL", "tpmsRR", "tpmsTFL", "tpmsTFR", "tpmsTRL", "tpmsTRR"];
   var TILE_H = 72, TILE_MIN_W = 140;
   // Engine data in pages of up to 16 tiles; the default set, and the driver's own (Edit) in the engPages setting.
   var ENGINE_PAGES = [
     ["Overview", ["boost", "map", "rpm", "pedal", "iat", "coolant", "oil", "timing", "knockAvg", "lambda", "afr", "wastegate", "ecuSpeed", "gear", "torque", "battery"]],
     ["Boost and fuel", ["mapSp", "boostDev", "turbo", "put", "putSp", "lambdaSp", "lambdaDev", "stft", "ltft", "fpDi", "fpDiSp", "fpDiDev", "fpMpi", "fpMpiSp", "fpMpiDev", "lpfpDuty"]],
     ["Knock and clutch", ["knock1", "knock2", "knock3", "knock4", "misfires", "torqueReq", "clutchSlip", "clutchLoad", "ambient"]],
-    ["Haldex and battery", ["hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "bmVolts", "bmSoc", "bmTemp"]]];
+    ["Haldex and battery", ["hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "bmVolts", "bmSoc", "bmTemp"]],
+    ["Tyres", ["tpmsFL", "tpmsFR", "tpmsRL", "tpmsRR", "tpmsTFL", "tpmsTFR", "tpmsTRL", "tpmsTRR"]]];
+  /** The tyres (#982) have a source: a receiver, the head unit, or the simulator (also in demo mode). */
+  function tyresOn() { return (settings.tpmsSource && settings.tpmsSource !== "off") || settings.demo === "1"; }
+  /** The standard pages; the Tyres page only with tyres set up. */
+  function defaultEngPages() { return ENGINE_PAGES.filter(function (p) { return p[0] !== "Tyres" || tyresOn(); }); }
   var ENG_PER_PAGE = 16, engEdit = false;
   function engPages() {
     try {
       var p = JSON.parse(settings.engPages || "null");
       if (p && p.length) return p.map(function (x) { return [String(x[0]), (x[1] || []).filter(function (k) { return TILE[k]; }).slice(0, ENG_PER_PAGE)]; });
     } catch (e) {}
-    return ENGINE_PAGES.map(function (x) { return [x[0], x[1].slice()]; });
+    return defaultEngPages().map(function (x) { return [x[0], x[1].slice()]; });
   }
   function saveEngPages(p) {
-    var v = JSON.stringify(p) === JSON.stringify(ENGINE_PAGES) ? "" : JSON.stringify(p);
+    var v = JSON.stringify(p) === JSON.stringify(defaultEngPages()) ? "" : JSON.stringify(p);
     B.setSetting("engPages", v); settings.engPages = v;
   }
   function buildEngine() {
@@ -855,6 +900,8 @@
     if (k === "bmVolts") return batState(x);
     if (k === "clutchLoad") return clutchState(x);
     if (k === "clutchSlip") return snap.v.clutchWarn === 1 ? "alarm" : "";
+    if (/^tpms(FL|FR|RL|RR)$/.test(k)) return tyreState(snap.v["tpmsS" + k.slice(4)]);
+    if (/^tpmsT/.test(k)) return x > 85 ? "alarm" : "";
     return "";
   }
   function updateTiles(id) {
@@ -1237,6 +1284,8 @@
   function disMessage(v, s) {
     var ba = batAlert();
     if (ba) return [ba.level >= 2 ? "alarm" : "warn", esc(ba.text.split(":")[0]) + "<br>" + esc((ba.text.split(":")[1] || "").trim().split(",")[0])];
+    var ta = tyreAlerts()[0];
+    if (ta) return [ta.level >= 2 ? "alarm" : "warn", esc(ta.text.split(":")[0]) + "<br>" + esc((ta.text.split(":")[1] || "").trim().split(",")[0])];
     if (v.hxTempProt === 1) return ["alarm", "Haldex temp<br>protection active"];
     if (v.coolant !== undefined && v.coolant >= 110) return ["alarm", "Coolant hot<br>" + fmt("°C", v.coolant, 0)];
     if (v.oil !== undefined && v.oil >= 130) return ["alarm", "Oil hot<br>" + fmt("°C", v.oil, 0)];
@@ -1488,6 +1537,61 @@
     renderBatteryNow();
   }
 
+  // ---------- Tyres (#982): a USB TPMS receiver, here or on the head unit ----------
+  var TYRES = [["FL", "Front left"], ["FR", "Front right"], ["RL", "Rear left"], ["RR", "Rear right"]];
+  function tyreState(x) { return x === 2 ? "alarm" : x === 1 ? "warn" : ""; }
+  function tyreAlerts() { try { return snap.s.tpmsAlerts ? JSON.parse(snap.s.tpmsAlerts) : []; } catch (e) { return []; } }
+  function tyreAge(sec) { return sec === undefined ? "" : sec < 60 ? Math.round(sec) + " s ago" : sec < 3600 ? Math.round(sec / 60) + " min ago" : Math.round(sec / 3600) + " h ago"; }
+  /** The Car menu's line: the worst alert, else the four pressures. */
+  function tyreLine() {
+    var a = tyreAlerts()[0], v = snap.v;
+    if (a) return TYRES[a.wheel][0] + " " + (a.text.split(":")[0].replace(/^Tyre \w+ \w+ ?/, "") || (a.text.split(":")[1] || "").trim());
+    var ps = TYRES.map(function (t) { return v["tpms" + t[0]]; });
+    if (ps.every(function (x) { return x === undefined; })) return "";
+    var c = conv("kPag", 0, 1)[1];
+    return ps.map(function (x) { var k = conv("kPag", x, 1); return num(k[0], k[2]); }).join(" ") + " " + c;
+  }
+  function buildTyres() {
+    var h = "";
+    TYRES.forEach(function (t) {
+      h += '<div class="tw ' + t[0].toLowerCase() + '" id="tw-' + t[0] + '"><div class="pos">' + t[1] + '</div><div class="p">--</div>' +
+        '<div class="t"></div><div class="age"></div><div class="flg"></div></div>';
+    });
+    // The car from above, its wheels coloured with the tyres' state.
+    h += '<svg class="tcar" viewBox="0 0 120 250"><path class="body" d="M30 18 Q60 4 90 18 L96 60 L98 200 Q96 236 60 240 Q24 236 22 200 L24 60 Z"/>' +
+      '<path class="glass" d="M34 70 Q60 60 86 70 L82 96 Q60 90 38 96 Z"/><path class="glass" d="M38 182 Q60 188 82 182 L84 200 Q60 208 36 200 Z"/>' +
+      '<rect class="whl" id="tc-FL" x="8" y="42" width="14" height="38" rx="4"/><rect class="whl" id="tc-FR" x="98" y="42" width="14" height="38" rx="4"/>' +
+      '<rect class="whl" id="tc-RL" x="8" y="168" width="14" height="38" rx="4"/><rect class="whl" id="tc-RR" x="98" y="168" width="14" height="38" rx="4"/></svg>';
+    $("tyre-view").innerHTML = h;
+  }
+  function renderTyres() {
+    var v = snap.v, s = snap.s, ids = [];
+    try { ids = JSON.parse(s.tpmsIds || "[]"); } catch (e) {}
+    if (!$("tw-FL")) buildTyres();
+    TYRES.forEach(function (t, i) {
+      var c = t[0], st = tyreState(v["tpmsS" + c]), p = conv("kPag", v["tpms" + c], 2), fl = v["tpmsB" + c] || 0;
+      var el = $("tw-" + c);
+      el.className = "tw " + c.toLowerCase() + " " + st;
+      el.children[1].innerHTML = num(p[0], p[2]) + "<small>" + p[1] + "</small>";
+      el.children[2].textContent = v["tpmsT" + c] !== undefined ? fmt("°C", v["tpmsT" + c], 0) : "";
+      el.children[3].textContent = v["tpms" + c] === undefined ? (settings.tpmsSource === "off" && settings.demo !== "1" ? "" : "no reading yet") : tyreAge(v["tpmsA" + c]);
+      var note = [fl & 1 ? "sensor battery low" : "", fl & 2 ? "leaking" : "", fl & 4 ? "no signal" : ""].filter(String).join(", ");
+      el.children[4].innerHTML = (note ? '<div class="note">' + esc(note) + "</div>" : "") + (ids[i] ? "<div>ID " + esc(ids[i]) + "</div>" : "");
+      $("tc-" + c).setAttribute("class", "whl " + (v["tpms" + c] === undefined ? "none" : st || "ok"));
+    });
+    var pu = function (k) { return fmt("kPag", parseFloat(settings[k]) || (k === "tpmsFront" ? 230 : 220), 2); };
+    $("ty-front").textContent = pu("tpmsFront");
+    $("ty-rear").textContent = pu("tpmsRear");
+    $("ty-src").textContent = { usb: "USB receiver here", link: "head unit", sim: "simulated" }[settings.demo === "1" ? "sim" : settings.tpmsSource] || "off";
+    var al = tyreAlerts(), h = "";
+    if (!tyresOn()) h = '<div class="row dim">Set up in Settings › Tyres (TPMS)</div>';
+    else if (!al.length) h = '<div class="row dim">' + (TYRES.some(function (t) { return v["tpms" + t[0]] !== undefined; }) ? "All four fine" : "No readings yet") + "</div>";
+    al.slice(0, 3).forEach(function (a) { h += '<div class="row alert ' + (a.level >= 2 ? "alarm" : "") + '">' + esc(a.text) + "</div>"; });
+    if (al.length > 3) h += '<div class="row dim">+' + (al.length - 3) + " more</div>";
+    if ($("ty-alerts").innerHTML !== h) $("ty-alerts").innerHTML = h;
+    $("tyre-status").textContent = s.tpms ? "Tyres: " + s.tpms : "";
+  }
+
   // ---------- your car: paint, start-up, needle sweep, live lights ----------
   // Ideas from MMI customising (your car in your paint at start-up and in the main menu, a car that
   // shows brake lights and indicators), drawn here from scratch for the S1 rather than the MMI.
@@ -1672,6 +1776,7 @@
     awd: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M8.5 18h7M12 6v12"/>',
     engine: '<path d="M4 10h3l2-2h6l2 2h2v6h-2l-2 2H9l-2-2H4z"/><path d="M2 12h2M20 13h2"/>',
     battery: '<rect x="3" y="7" width="18" height="12" rx="1.5"/><path d="M7 7V5M17 7V5M7 13h3M15.5 11.5v3M14 13h3"/>',
+    tyres: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>',
     trips: '<path d="M12 21s-6-6.2-6-11a6 6 0 0 1 12 0c0 4.8-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/>',
     faults: '<path d="M3 9h2V7h7v2h3l2 2h2V9h2v7h-2v-2h-2v4h-4l-2 2H6l-1-2H3v-3H1v-3h2z"/>',
     logger: '<path d="M4 18l5-6 4 3 7-9"/><path d="M4 4v16h16"/>',
@@ -1727,8 +1832,16 @@
     if (!ringItems.length) return;
     var top = 64, bottom = H - 46, n = ringItems.length, cx = W / 2, cy = (top + bottom) / 2 + 2;
     var rx = Math.min(W / 2 - 70, 330 + Math.max(0, W - 800) * 0.35), ry = (bottom - top) / 2 - 40;
-    // Clockwise from the top; the bottom centre stays free for the name under the car.
-    var a0 = n % 2 ? -Math.PI / 2 : -Math.PI / 2 - Math.PI / n, step = 2 * Math.PI / n;
+    // Clockwise from the top, evenly spaced along the ring (equal angles would crowd the steep sides);
+    // the bottom centre stays free for the name under the car.
+    var NS = 720, cum = [0], i0;
+    function ept(a) { return [rx * Math.cos(a), ry * Math.sin(a)]; }
+    for (i0 = 1; i0 <= NS; i0++) { var p0 = ept(-Math.PI / 2 + 2 * Math.PI * (i0 - 1) / NS), p1 = ept(-Math.PI / 2 + 2 * Math.PI * i0 / NS); cum.push(cum[i0 - 1] + Math.sqrt((p1[0] - p0[0]) * (p1[0] - p0[0]) + (p1[1] - p0[1]) * (p1[1] - p0[1]))); }
+    function angleOf(i) {
+      var f = ((i + (n % 2 ? 0 : 0.5)) / n) % 1, want = f * cum[NS], k = 0;
+      while (k < NS && cum[k] < want) k++;
+      return -Math.PI / 2 + 2 * Math.PI * k / NS;
+    }
     // The picture's own shape decides its size: a side photo is wide, a front view or a square logo is taller.
     var pic = $("menu-carpic"), aspect = pic && pic.offsetWidth ? pic.offsetHeight / pic.offsetWidth : 0.5;
     if (!(aspect > 0.2 && aspect < 2)) aspect = 0.5;
@@ -1739,7 +1852,7 @@
     svg.setAttribute("width", W); svg.setAttribute("height", H);
     var selA = 0;
     ringItems.forEach(function (it, i) {
-      var a = a0 + i * step, x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
+      var a = angleOf(i), x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
       it.el.style.left = (x - 66).toFixed(0) + "px"; it.el.style.top = (y - 34).toFixed(0) + "px";
       it.el.className = "ritem" + (i === ringSel ? " sel" : "") + (it.key === "update" ? " upd" : "");
       var v = it.row.querySelector(".val"); it.el.lastChild.textContent = it.key === "update" ? $("m-update-t").textContent.replace(/^Update /, "") : v ? v.textContent : "";
@@ -2561,6 +2674,21 @@
       wide('<div class="row">Parked spot to Home Assistant<span class="sub">webhook URL</span><input id="park-hook" value="' + esc(settings.parkWebhook || "") + '" placeholder="off"></div>') +
       link("set-trips", "Trips and parking"));
 
+    // Tyres (#982): the receiver on this unit or the head unit's, targets in the pressure unit, wheels swapped after a tyre rotation.
+    var tsrc = settings.tpmsSource || "off";
+    function tyreTarget(key, label) {
+      return '<div class="row wide">' + label + '<span class="val">' + fmt("kPag", parseFloat(settings[key]) || 0, 2) + "</span>" +
+        boostSteps().map(function (d) { return '<span class="btn" data-tstep="' + key + ":" + d[1] * 100 + '">' + (d[0] < 0 ? "−" : "+") + Math.abs(d[0]) + "</span>"; }).join("") + "</div>";
+    }
+    cat("tyres", "Tyres (TPMS)", tsrc === "off" ? (settings.demo === "1" ? "demo" : "off") : (s.tpms || "--"),
+      wide(unitRow("tpmsSource", "Source", [["off", "Off"], ["usb", "USB receiver here"], ["link", "From the head unit"], ["sim", "Simulated"]])) +
+      (tsrc === "usb" || tsrc === "sim" ? toggle("tpmsRelay", "Send to the dash", "over the Wi-Fi link") : "") +
+      (tsrc === "usb" ? unitRow("tpmsBaud", "Baud", [["9600", "9600"], ["19200", "19200"], ["38400", "38400"], ["115200", "115k"]]) : "") +
+      tyreTarget("tpmsFront", "Front, cold") + tyreTarget("tpmsRear", "Rear, cold") +
+      wide(unitRow("tpmsSwap", "Wheels", [["none", "As paired"], ["fr", "Front ↔ rear"], ["lr", "Left ↔ right"], ["x", "Crossed"]])) +
+      wide(stat("st-tpms", "Status", s.tpms)) +
+      (tsrc === "link" ? wide('<div class="row dim" style="font-size:15px;white-space:normal">Both units on the same Wi-Fi, with S1 Dash on the head unit set to “USB receiver here” and “Send to the dash”.</div>') : ""));
+
     var dragy = typeof B.dragyCheck === "function" ?
       wide('<div class="row">Dragy<span class="val" id="dragy-val">' + esc(dragyNote) + '</span>' +
         (typeof B.openDragy === "function" ? '<span class="btn" id="dragy-open">Open app</span>' : "") + '<span class="btn" id="dragy-check">Check</span></div>') : "";
@@ -2626,13 +2754,14 @@
         : toggle("demo", "Demo mode", "made-up readings")), u && (u.status === "ready" || u.status === "available"));
 
     // Page list order: look and feel, then the car's systems, then data, then the device itself (3 to a row).
-    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "battery", "chrono", "logs", "sms", "controls", "perms", "system"];
+    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "battery", "tyres", "chrono", "logs", "sms", "controls", "perms", "system"];
     cats.sort(function (x, y) { return ORDER.indexOf(x.key) - ORDER.indexOf(y.key); });
     var cur = setCat && cats.filter(function (c) { return c.key === setCat; })[0];
     if (setCat && !cur) setCat = null;
     $("set-title").innerHTML = cur ? '<span>Settings ›</span> ' + esc(cur.title) : "<span>Car ›</span> Settings";
     if (!cur) {
-      h = '<div class="set-tiles">' + cats.map(function (c) {
+      // 3 to a row; from 16 pages on, 4 to a row so the list still fits without scrolling.
+      h = '<div class="set-tiles' + (cats.length > 15 ? " four" : "") + '">' + cats.map(function (c) {
         return '<div class="set-tile' + (c.alert ? " alert" : "") + '" data-cat="' + c.key + '"><b>' + esc(c.title) + "</b><span>" + esc(c.sum) + "</span></div>";
       }).join("") + "</div>";
     } else h = '<div class="set-page">' + cur.html + "</div>";
@@ -2683,7 +2812,13 @@
       var k = this.getAttribute("data-unit"), val = this.getAttribute("data-uval");
       if (k === "carPicture" && val === "own" && !carPhotoUrl) { pickPhoto(); return; }
       if (k === "demo" && val === "2") { openReplayPicker(); return; }   // a log first; choosing one switches the demo over
-      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); if (k === "menuStyle") buildRing(); if (k === "driveSide") applySide(); renderSettings();
+      B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); if (k === "menuStyle") buildRing(); if (k === "driveSide") applySide(); if (k === "tpmsSource" && !settings.engPages) buildEngine(); renderSettings();
+    };
+    var tst = document.querySelectorAll("#set-list [data-tstep]");
+    for (i = 0; i < tst.length; i++) tst[i].onclick = function (e) {
+      e.stopPropagation();
+      var a = this.getAttribute("data-tstep").split(":"), x = Math.max(100, Math.min(450, Math.round(((parseFloat(settings[a[0]]) || 0) + parseFloat(a[1])) * 10) / 10));
+      B.setSetting(a[0], String(x)); settings[a[0]] = String(x); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
@@ -2835,6 +2970,7 @@
     renderLiveCars();
     promptCfg();
     if (current === "perf") renderPerf();
+    else if (current === "tyres") renderTyres();
     else if (current === "awd") renderAwd();
     else if (current === "sport") { renderSport(); if (chronoTab !== "g") renderChrono(); }
     else if (current === "trips") { if (ticks % 50 === 1) renderTrips(); }
@@ -2851,6 +2987,8 @@
       }
       $("m-tune").textContent = snap.s.ecu === "paused for flash" ? "flashing" : "";
       $("m-bat").textContent = snap.v.bmVolts !== undefined ? snap.v.bmVolts.toFixed(2) + " V" : "";
+      $("m-tyres").style.display = tyresOn() ? "" : "none";
+      $("m-tyr").textContent = tyreLine();
       $("mc-mode").textContent = snap.v.hxMode !== undefined ? MODES[snap.v.hxMode] || "" : "";
       var bv = snap.v.bmVolts !== undefined ? snap.v.bmVolts : snap.v.battery;
       $("mc-bat").textContent = bv !== undefined ? bv.toFixed(1) + " V" : "";
@@ -2873,6 +3011,7 @@
       if ($("st-ecu")) $("st-ecu").textContent = snap.s.ecu || "--";
       if ($("st-link")) $("st-link").textContent = (snap.s.link || "") + (snap.s.gps ? (snap.s.link ? " · " : "") + "GPS " + snap.s.gps : "") || "--";
       if ($("st-bm6")) $("st-bm6").textContent = snap.s.bm6 || "--";
+      if ($("st-tpms")) $("st-tpms").textContent = snap.s.tpms || "--";
       if ($("st-data")) $("st-data").textContent = dataNote() || "--";
       if ($("st-bk") && (snap.s.ohRestore || snap.s.ohBackupMsg)) $("st-bk").textContent = snap.s.ohRestore || snap.s.ohBackupMsg;
     } else if (current === "logger" && snap.logging) {
@@ -2916,8 +3055,8 @@
   $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };
   $("eng-default").onclick = function (e) {
     e.stopPropagation();
-    openModal("Default engine pages?", "Puts back the four standard pages: Overview, Boost and fuel, Knock and clutch, Haldex and battery.", "", "Default",
-      function () { saveEngPages(ENGINE_PAGES); buildEngine(); });
+    openModal("Default engine pages?", "Puts back the standard pages: " + defaultEngPages().map(function (p) { return p[0]; }).join(", ") + ".", "", "Default",
+      function () { saveEngPages(defaultEngPages()); buildEngine(); });
   };
   buildTiles("perf-tiles", PERF_KEYS);
   layout();

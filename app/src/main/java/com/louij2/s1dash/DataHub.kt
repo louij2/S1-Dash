@@ -101,6 +101,12 @@ object DataHub {
         "gSource" to "auto",          // g-force: auto (this device, else a phone) | device | phone
         "gpsSource" to "auto",        // GPS: auto (this device while it has a fix, else a phone) | device | phone
         "linkRole" to "dash",         // dash | sensor: this device is the phone sending its g-force and GPS to the dash
+        "tpmsSource" to "off",        // tyres (#982): off | usb (a receiver on this unit) | link (the head unit sends them) | sim
+        "tpmsRelay" to "0",           // a unit with the receiver also sends the tyres to the dash over the Wi-Fi link
+        "tpmsBaud" to "19200",        // the receiver's serial speed
+        "tpmsFront" to "230",         // cold target pressures, kPa above the atmosphere (2.3 / 2.2 bar)
+        "tpmsRear" to "220",
+        "tpmsSwap" to "none",         // sensors moved round: none | fr (front-rear) | lr (left-right) | x (crossed)
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
         "demo" to "0",               // 0 off | 1 made-up readings | 2 replay a real log (#1301)
         "uiScale" to "100",           // percent of the largest size that fits the screen
@@ -125,6 +131,7 @@ object DataHub {
         if (key == "autoLog") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
         if (key == "demo" && value != "2") Replay.close()
+        if (key in setOf("tpmsSource", "tpmsRelay", "tpmsBaud") && sourceOwners.isNotEmpty() && setting("demo") != "1") TpmsHub.start(appContext, false)
         if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac", "bm6Type", "chronoGps", "gSource", "gpsSource", "linkRole")) restartSources()
     }
 
@@ -280,6 +287,7 @@ object DataHub {
             status["oh"] = "demo"
             status["ecu"] = "demo"
             status["bm6"] = "demo"
+            TpmsHub.start(appContext, demo = true)
             return
         }
         if (setting("ohEnabled") == "1") {
@@ -296,6 +304,7 @@ object DataHub {
         TripHub.start()
         if (setting("bm6Enabled") == "1") bm6 = Bm6Source(appContext, setting("bm6Mac")).also { it.start() }
         else status["bm6"] = "off"
+        TpmsHub.start(appContext, demo = false)
         startEcu()
     }
 
@@ -324,6 +333,7 @@ object DataHub {
         ChronoHub.stop()
         TripHub.stop()
         bm6?.stop(); bm6 = null
+        TpmsHub.stop()
         ecuReleased = false
     }
 
