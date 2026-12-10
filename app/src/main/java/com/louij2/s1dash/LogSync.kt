@@ -238,6 +238,14 @@ object LogSync {
             (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))
     }
 
+    /** A real (non-VPN) network with validated internet: mobile data or a Wi-Fi with internet. Not the VPN on top. */
+    fun underlyingOnline(ctx: Context): Boolean {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        return cm.allNetworks.any { n -> cm.getNetworkCapabilities(n)?.let {
+            !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } == true }
+    }
+
     /** POST to the paired server with this device's token (the tracker, #1263). Null = no internet or no answer. */
     fun post(ctx: Context, path: String, body: ByteArray, type: String): Pair<Int, String>? =
         if (!configured(ctx)) null else http(ctx, "POST", server(ctx) + path, body, type, prefs(ctx).getString(P_TOKEN, null))

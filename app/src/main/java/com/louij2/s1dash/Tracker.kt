@@ -22,7 +22,7 @@ class TrackPlan(saved: Saved? = null) {
     data class Saved(val spot: Spot?, val running: Boolean)
     data class Row(val t: Long, val lat: Double?, val lon: Double?, val acc: Double? = null, val kmh: Double? = null,
                    val heading: Double? = null, val ignition: Boolean?, val event: String? = null,
-                   val extra: Map<String, Any> = emptyMap())
+                   val extra: Map<String, Any> = emptyMap(), val volts: Double? = null)
 
     private var spot: Spot? = saved?.spot
     private var running = false

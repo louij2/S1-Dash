@@ -129,6 +129,7 @@
       logState: function () { return JSON.stringify(demoLog); },
       logSyncNow: function () { demoLog.running = true; demoLog.msg = "sending"; setTimeout(function () { demoLog.running = false; demoLog.pending = 0; demoLog.last = Date.now(); demoLog.msg = "sent 3"; }, 1500); },
       logForget: function () { demoLog.paired = null; },
+      trackState: function () { return JSON.stringify({ on: false, waiting: 0, last: 0, msg: "" }); },
       logPair: function (s, code, dev) { setTimeout(function () { if (code === "123456") { demoLog.paired = dev || "S1 Dash"; demoLog.server = s; demoLog.msg = "paired"; } window.logPairResult(code === "123456" ? "" : "Wrong or expired code: make a new one"); }, 600); },
       logPickSimos: function () { demoLog.simos = "Documents/simostools"; setTimeout(function () { window.logSyncChanged(); }, 300); },
       updInstall: function () { return "This is the browser demo: nothing to install"; },
@@ -1599,7 +1600,8 @@
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
   function trackLine() {
-    var t; try { t = JSON.parse(B.trackState()); } catch (e) { return "--"; }
+    var t = parseOr("trackState");
+    if (!t) return "--";
     if (!t.on) return "off";
     var h = [];
     if (t.waiting > 0) h.push(t.waiting + " waiting");
