@@ -59,6 +59,7 @@
         android:icon="@drawable/ic_launcher"
         android:label="S1 Dash"
         android:usesCleartextTraffic="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
         <!-- The icon on Android Auto: needs its Unknown sources developer option when sideloaded -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
