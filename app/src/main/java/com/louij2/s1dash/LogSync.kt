@@ -48,6 +48,7 @@ object LogSync {
     private const val P_LAST = "logLastUpload"
     private const val P_MSG = "logSyncMsg"
     private const val P_TREE = "simosTree"
+    private const val P_FOLDER = "logFolderTree"   // where finished S1 Dash logs are copied; unset = Documents/S1Dash/logs
     private const val SETTLE_MS = 30_000L    // a file still being written is left alone
 
     @Volatile private var running = false
@@ -123,7 +124,8 @@ object LogSync {
         val tree = p.getString(P_TREE, null)
         return JSONObject().put("server", server(ctx)).put("paired", if (configured(ctx)) p.getString(P_DEVICE, "") else JSONObject.NULL)
             .put("pending", pending).put("last", p.getLong(P_LAST, 0)).put("msg", p.getString(P_MSG, "") ?: "")
-            .put("running", running).put("simos", tree?.let { folderLabel(Uri.parse(it)) } ?: JSONObject.NULL).toString()
+            .put("running", running).put("simos", tree?.let { folderLabel(Uri.parse(it)) } ?: JSONObject.NULL)
+            .put("folder", p.getString(P_FOLDER, null)?.let { folderLabel(Uri.parse(it)) } ?: "Documents/S1Dash/logs").toString()
     }
 
     private fun say(ctx: Context, msg: String) { prefs(ctx).edit().putString(P_MSG, msg).apply() }
@@ -133,6 +135,15 @@ object LogSync {
         try { ctx.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
         prefs(ctx).edit().putString(P_TREE, tree.toString()).apply()
         countedAt = 0
+        kick(ctx)
+    }
+
+    /** Copies of finished logs go to this folder from now on (all logs are copied there once). Null = back to Documents/S1Dash/logs. */
+    fun setLogFolder(ctx: Context, tree: Uri?) {
+        if (tree != null) try {
+            ctx.contentResolver.takePersistableUriPermission(tree, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (_: Exception) {}
+        prefs(ctx).edit().apply { if (tree == null) remove(P_FOLDER) else putString(P_FOLDER, tree.toString()) }.remove(P_MIRRORED).apply()
         kick(ctx)
     }
 
@@ -278,6 +289,14 @@ object LogSync {
     // ---------- the shared copy ----------
 
     /** Copies finished S1 Dash logs to Documents/S1Dash/logs once each, so they outlive the app. Best effort. */
+    /** File names already in a picked folder, so a log isn't copied twice (createDocument would add " (1)"). */
+    private fun existingNames(ctx: Context, tree: Uri): Set<String> = try {
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            val s = HashSet<String>(); while (c.moveToNext()) c.getString(0)?.let { s.add(it) }; s
+        } ?: emptySet()
+    } catch (_: Exception) { emptySet() }
+
     @Synchronized private fun mirror(ctx: Context) {
         val p = prefs(ctx)
         val have = p.getStringSet(P_MIRRORED, emptySet()) ?: emptySet()
@@ -285,9 +304,17 @@ object LogSync {
         val live = DataHub.Logger.file?.takeIf { DataHub.Logger.active }
         val todo = DataHub.Logger.dir().listFiles()?.filter { isDashLog(it.name) && it != live && now - it.lastModified() > SETTLE_MS && it.name !in have } ?: return
         val added = HashSet<String>()
+        val folder = p.getString(P_FOLDER, null)?.let { Uri.parse(it) }
+        val there = folder?.let { existingNames(ctx, it) }
         for (f in todo) {
             try {
-                if (Build.VERSION.SDK_INT >= 29) {
+                if (folder != null) {
+                    if (there?.contains(f.name) != true) {
+                        val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+                        val doc = DocumentsContract.createDocument(ctx.contentResolver, parent, "text/csv", f.name) ?: continue
+                        ctx.contentResolver.openOutputStream(doc)?.use { o -> f.inputStream().use { it.copyTo(o) } }
+                    }
+                } else if (Build.VERSION.SDK_INT >= 29) {
                     val v = ContentValues().apply {
                         put(MediaStore.MediaColumns.DISPLAY_NAME, f.name); put(MediaStore.MediaColumns.MIME_TYPE, "text/csv")
                         put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/S1Dash/logs")

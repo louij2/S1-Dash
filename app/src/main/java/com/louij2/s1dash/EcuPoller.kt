@@ -156,9 +156,15 @@ class EcuPoller(
                 }
                 val started = System.currentTimeMillis()
                 val extra = DataHub.extraFastKeys()
-                val fast = if (extra.isEmpty()) plan.fast
-                    else plan.fast + EcuPids.ALL.filter { it.key in extra && it !in plan.fast }
-                val slow = plan.nextSlow(DataHub.wantAllValues())
+                // Recording (or WOT near with auto-record on): every logged value each cycle, not 3 slow ones in turn
+                // (#1300). Only on a quick adapter; a slow ELM keeps the core plan.
+                val hot = DataHub.logHot() && !plan.reduced
+                val fast = when {
+                    hot -> EcuPids.ALL
+                    extra.isEmpty() -> plan.fast
+                    else -> plan.fast + EcuPids.ALL.filter { it.key in extra && it !in plan.fast }
+                }
+                val slow = if (hot) emptyList() else plan.nextSlow(DataHub.wantAllValues())
                 val readNow = readGroup(t, fast)
                 val answered = readNow.size + readGroup(t, slow).size
                 plan.record(fast.size + slow.size, System.currentTimeMillis() - started)
@@ -166,6 +172,7 @@ class EcuPoller(
                 DataHub.status["ecuData"] = if (plan.reduced) "core" else "full"
                 DataHub.status["ecuRate"] = String.format(java.util.Locale.UK, "%.1f", plan.updatesPerSecond)
                 derive()
+                if (answered > 0) DataHub.EcuClock.tick()
                 if (readNow.containsAll(DataHub.CLUTCH_INPUTS)) DataHub.feedClutch(DataHub.clutch)
                 if (answered == 0) {
                     if (missedOnLink(t)) continue
