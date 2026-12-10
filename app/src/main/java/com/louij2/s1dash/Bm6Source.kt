@@ -76,7 +76,7 @@ class Bm6Source(private val ctx: Context, private val mac: String) {
                 }
                 say("searching")
                 val dev = find()
-                if (dev == null) { say("not found: is it on the battery and nothing else connected?"); sleep(backoff.next()); continue }
+                if (dev == null) { say("not in range: on the battery, nothing else connected?"); sleep(backoff.next()); continue }
                 if (!connect(dev)) { say("didn't connect"); close(); sleep(backoff.next()); continue }
                 backoff.reset()
                 session()
