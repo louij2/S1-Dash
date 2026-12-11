@@ -422,7 +422,7 @@
       // The demo is a fully set-up device; ?perms pretends two permissions are missing, to try the prompt.
       permState: function () { var miss = /[?&]perms/.test(location.search); return JSON.stringify({ overlay: !miss, notif: true, battery: !miss }); },
       askPerm: function () {}, overlayAllowed: function () { return /[?&]overlay/.test(location.search); }, askOverlay: function () {},
-      adbHomeState: function () { return JSON.stringify({ granted: !/[?&]nogrant/.test(location.search), ssid: "HomeNet", homes: demoAdbHomes, status: settings.adbHome === "1" ? (demoAdbHomes.length ? "on: HomeNet" : "no home Wi-Fi set") : "off", adbWifi: settings.adbHome === "1" && demoAdbHomes.length > 0, pkg: "com.louij2.s1dash" }); },
+      adbHomeState: function () { return JSON.stringify({ granted: !/[?&]nogrant/.test(location.search), bgLocation: !/[?&]nogrant/.test(location.search), ssid: "HomeNet", homes: demoAdbHomes, status: settings.adbHome === "1" ? (demoAdbHomes.length ? "on: HomeNet" : "no home Wi-Fi set") : "off", adbWifi: settings.adbHome === "1" && demoAdbHomes.length > 0, pkg: "com.louij2.s1dash" }); },
       adbHomeUseThis: function () { demoAdbHomes = ["HomeNet"]; return "HomeNet"; },
       adbHomeClear: function () { demoAdbHomes = []; },
       connLog: function () { return "21 Nov 10:00:01  sources started\n21 Nov 10:00:02  OpenHaldex: connected\n21 Nov 10:00:03  ECU: connected (SimosTools dongle)\n21 Nov 10:04:12  ECU: BLE link dropped (status 8: link timeout, the radio lost the dongle), asking again"; },
@@ -2603,8 +2603,11 @@
       var h = toggle("adbHome", "Wireless debugging at home", "back on after a restart, home Wi-Fi only") +
         '<div class="row" id="adb-wifi"><span style="white-space:nowrap">Home Wi-Fi</span><span class="val" style="padding-left:12px">' + esc(homes.join(", ") || "not set") + '</span><span class="btn">' +
         (here ? "Add " + esc(a.ssid) : homes.length ? "Clear" : "Use this Wi-Fi") + "</span></div>";
-      if (settings.adbHome === "1") h += a.granted ? wide(stat("adb-st", "Wireless debugging", a.status)) :
-        wide('<div class="row dim" style="font-size:15px;white-space:normal">One-off, from a computer over ADB: adb shell pm grant ' + esc(a.pkg || "com.louij2.s1dash") + ' android.permission.WRITE_SECURE_SETTINGS</div>');
+      var pk = esc(a.pkg || "com.louij2.s1dash"), need = [];
+      if (!a.granted) need.push("adb shell pm grant " + pk + " android.permission.WRITE_SECURE_SETTINGS");
+      if (a.bgLocation === false) need.push("adb shell pm grant " + pk + " android.permission.ACCESS_BACKGROUND_LOCATION");   // the Wi-Fi name after a restart
+      if (settings.adbHome === "1") h += !need.length ? wide(stat("adb-st", "Wireless debugging", a.status)) :
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">One-off, from a computer over ADB: ' + need.join(" ; ") + "</div>");
       return h;
     }
     function link(id, label, val, chev) { return '<div class="row" id="' + id + '">' + label + '<span class="val">' + esc(val || "") + '</span><span class="chev">' + (chev || "›") + "</span></div>"; }

@@ -42,6 +42,9 @@
     <!-- Wireless debugging back after a restart, home Wi-Fi only (#1307): granted once over ADB, never asked for -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- #1307: after a restart S1 Dash runs in the background, where Android hides the Wi-Fi name without this.
+         Granted over ADB with the one above; never asked for. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
 
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />

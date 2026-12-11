@@ -45,7 +45,10 @@ object AdbHome {
     /** One network name per line. */
     fun parseHomes(s: String): List<String> = s.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 
+    const val BG_LOC = "android.permission.ACCESS_BACKGROUND_LOCATION"
     fun granted(ctx: Context) = ctx.checkSelfPermission(PERM) == PackageManager.PERMISSION_GRANTED
+    /** Without it the Wi-Fi name reads as unknown after a restart (S1 Dash in the background): it would never see home. */
+    fun bgLocation(ctx: Context) = ctx.checkSelfPermission(BG_LOC) == PackageManager.PERMISSION_GRANTED
 
     /** The Wi-Fi this unit is on, or null (not on Wi-Fi, or Android hides the name without location). */
     fun ssid(ctx: Context): String? {
@@ -73,7 +76,7 @@ object AdbHome {
     @Synchronized fun apply(ctx: Context, why: String): String {
         val p = prefs(ctx)
         val cr = ctx.contentResolver
-        if (!granted(ctx)) {
+        if (!granted(ctx) || !bgLocation(ctx)) {
             return say(p, if (on(p)) "needs a one-off grant over ADB (see below)" else "off")
         }
         val adbOn = Settings.Global.getInt(cr, ADB_WIFI, 0) == 1
@@ -109,7 +112,7 @@ object AdbHome {
 
     fun stateJson(ctx: Context): String {
         val p = prefs(ctx)
-        return JSONObject().put("granted", granted(ctx)).put("ssid", ssid(ctx) ?: JSONObject.NULL)
+        return JSONObject().put("granted", granted(ctx)).put("bgLocation", bgLocation(ctx)).put("ssid", ssid(ctx) ?: JSONObject.NULL)
             .put("homes", JSONArray(homes(p))).put("status", p.getString(STATUS, "") ?: "")
             .put("adbWifi", Settings.Global.getInt(ctx.contentResolver, ADB_WIFI, 0) == 1)
             .put("pkg", ctx.packageName).toString()
@@ -156,8 +159,9 @@ object AdbHome {
             val p = prefs(applicationContext)
             if (!on(p)) return Result.success()
             // The Wi-Fi name can lag the network by a few seconds after a restart.
-            for (i in 0 until 30) { if (ssid(applicationContext) != null) break; Thread.sleep(3000) }
-            apply(applicationContext, "after restart")
+            var waited = 0
+            while (waited < 90 && ssid(applicationContext) == null) { Thread.sleep(3000); waited += 3 }
+            apply(applicationContext, "after restart" + if (waited > 0) ", Wi-Fi name after ${waited} s" else "")
             return Result.success()
         }
     }
