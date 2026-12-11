@@ -208,6 +208,20 @@
     <div class="sk br" id="ver"></div>
   </section>
 
+  <!-- Replay a real log (#1301): shows a moment after it starts, while paused, or when the REPLAY badge is tapped -->
+  <div class="rpbar" id="rpbar" hidden>
+    <span class="btn rp-play" id="rp-play">▶</span>
+    <div class="rp-mid">
+      <div class="rp-top"><b id="rp-name"></b><span id="rp-time"></span></div>
+      <div class="rp-track" id="rp-track"><i id="rp-fill"></i><s id="rp-knob"></s></div>
+      <div class="rp-why" id="rp-why"></div>
+    </div>
+    <span class="btn" id="rp-speed">1×</span>
+    <span class="btn" id="rp-loop">Loop</span>
+    <span class="btn" id="rp-log">Log…</span>
+    <span class="btn" id="rp-close">✕</span>
+  </div>
+
   <div class="modal" id="modal"><div class="box">
     <h3 id="m-title"></h3><p id="m-text"></p><div class="mlist" id="m-list"></div>
     <div class="actions"><div id="m-cancel">Cancel</div><div class="go" id="m-ok">OK</div></div>

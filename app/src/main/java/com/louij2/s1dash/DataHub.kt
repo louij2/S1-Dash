@@ -102,7 +102,7 @@ object DataHub {
         "gpsSource" to "auto",        // GPS: auto (this device while it has a fix, else a phone) | device | phone
         "linkRole" to "dash",         // dash | sensor: this device is the phone sending its g-force and GPS to the dash
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
-        "demo" to "0",
+        "demo" to "0",               // 0 off | 1 made-up readings | 2 replay a real log (#1301)
         "uiScale" to "100",           // percent of the largest size that fits the screen
     )
 
@@ -124,6 +124,7 @@ object DataHub {
         prefs.edit().putString(key, value).apply()
         if (key == "autoLog") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
+        if (key == "demo" && value != "2") Replay.close()
         if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac", "bm6Type", "chronoGps", "gSource", "gpsSource", "linkRole")) restartSources()
     }
 
@@ -133,6 +134,45 @@ object DataHub {
         stamps[key] = System.currentTimeMillis()
         if (key == "boost" && v > boostPeak) boostPeak = v
     }
+
+    // ---------- replay (#1301): a real log's readings laid over the live ones, kept apart from them ----------
+    private val rValues = ConcurrentHashMap<String, Double>()
+    private val rStamps = ConcurrentHashMap<String, Long>()
+    /** A replay is feeding readings: screens, alerts and Android Auto see them, the logger, trips and tracker don't. */
+    @Volatile var replaying = false
+    @Volatile var replayPeak = 0.0
+
+    fun putReplay(key: String, v: Double) {
+        if (v.isNaN() || v.isInfinite()) return
+        rValues[key] = v
+        rStamps[key] = System.currentTimeMillis()
+        if (key == "boost" && v > replayPeak) replayPeak = v
+    }
+
+    fun clearReplay() { replaying = false; rValues.clear(); rStamps.clear(); replayPeak = 0.0 }
+
+    private fun replayFresh(key: String): Double? {
+        if (!replaying) return null
+        val t = rStamps[key] ?: return null
+        return if (System.currentTimeMillis() - t <= STALE_MS) rValues[key] else null
+    }
+
+    /** A real reading only, never a replayed one: for trips, the tracker, the clutch model and the replay's own guard. */
+    fun liveGet(key: String): Double? = fresh(key) ?: FALLBACK[key]?.let { fresh(it) }
+
+    /** Readings are coming in from the ECU or OpenHaldex right now. */
+    fun liveEngineData(): Boolean {
+        val now = System.currentTimeMillis()
+        for ((k, t) in stamps) {
+            if (now - t > holdFor(k)) continue
+            if (holds.containsKey(k) || k.startsWith("hx") || k.startsWith("oh") || k == "speed" || k in ECU_KEYS) return true
+        }
+        return false
+    }
+    private val ECU_KEYS by lazy { EcuPids.ALL.map { it.key }.toSet() }
+
+    /** The fastest live speed, km/h: ECU, OpenHaldex or GPS. Null = nothing says. */
+    fun liveKmh(): Double? = listOf("ecuSpeed", "speed", "gpsSpeed").mapNotNull { fresh(it) }.maxOrNull()
 
     /** Values OpenHaldex can stand in for when the ECU dongle isn't connected. The ECU wins when both exist. */
     private val FALLBACK = mapOf("oil" to "ohOil", "coolant" to "ohCoolant", "boost" to "ohBoost")
@@ -168,7 +208,7 @@ object DataHub {
         status.remove("ecuRate")
     }
 
-    fun get(key: String): Double? = fresh(key) ?: FALLBACK[key]?.let { fresh(it) }
+    fun get(key: String): Double? = replayFresh(key) ?: fresh(key) ?: FALLBACK[key]?.let { fresh(it) }
 
     fun snapshot(): String {
         val now = System.currentTimeMillis()
@@ -178,15 +218,17 @@ object DataHub {
             if (now - t <= holdFor(k)) v.put(k, value)
         }
         for ((k, fb) in FALLBACK) if (!v.has(k)) fresh(fb)?.let { v.put(k, it) }
+        if (replaying) for ((k, value) in rValues) { val t = rStamps[k] ?: continue; if (now - t <= STALE_MS) v.put(k, value) }
         val s = JSONObject()
         for ((k, value) in status) s.put(k, value)
-        return JSONObject()
+        val o = JSONObject()
             .put("v", v)
             .put("s", s)
-            .put("peak", boostPeak)
+            .put("peak", if (replaying) replayPeak else boostPeak)
             .put("logging", Logger.active || AutoLogger.recording)
             .put("t", now)
-            .toString()
+        Replay.brief()?.let { o.put("replay", it) }
+        return o.toString()
     }
 
     /** Learned from real drives and kept across restarts. The demo uses its own model, so it can't touch these. */
@@ -200,10 +242,10 @@ object DataHub {
 
     /** Runs the clutch estimate on the latest readings and publishes the results. */
     fun feedClutch(model: ClutchModel) {
-        val rpm = get("rpm") ?: return
-        val kmh = get("ecuSpeed") ?: return
-        val gear = get("gear") ?: return
-        val nm = get("torque") ?: return
+        val rpm = liveGet("rpm") ?: return
+        val kmh = liveGet("ecuSpeed") ?: return
+        val gear = liveGet("gear") ?: return
+        val nm = liveGet("torque") ?: return
         val out = model.update(System.currentTimeMillis(), rpm, kmh, gear.toInt(), nm)
         put("clutchSlip", out.slipPct)
         put("clutchLoad", out.loadPct)
@@ -226,7 +268,7 @@ object DataHub {
 
     @Synchronized
     fun releaseSources(owner: String) {
-        if (sourceOwners.remove(owner) && sourceOwners.isEmpty()) stopSources()
+        if (sourceOwners.remove(owner) && sourceOwners.isEmpty()) { Replay.stop(); stopSources() }
     }
 
     fun startSources() {
@@ -274,7 +316,8 @@ object DataHub {
         ConnLog.stop()
         openHaldex?.stop(); openHaldex = null
         ecu?.stop(); ecu = null
-        demo?.stop(); demo = null
+        // The made-up readings go with the demo, so a replay or the real car doesn't start out under them.
+        demo?.let { it.stop(); values.clear(); stamps.clear() }; demo = null
         gSensor?.stop(); gSensor = null
         gps?.stop(); gps = null
         SensorLink.stop()
@@ -315,6 +358,7 @@ object DataHub {
     @Synchronized
     fun disconnectByUser() {
         disconnectedByUser = true
+        Replay.stop()
         stopSources()
         status["oh"] = "disconnected"
         status["ecu"] = "disconnected"
@@ -429,7 +473,8 @@ object DataHub {
                 while (!Thread.currentThread().isInterrupted) {
                     val now = System.currentTimeMillis()
                     val row = logValues()
-                    val on = !Logger.active && trigger.recording(now, get("cruise"), get("pedal"))
+                    // Never records a replay: those readings came from a log already.
+                    val on = !Logger.active && !replaying && trigger.recording(now, liveGet("cruise"), liveGet("pedal"))
                     if (on && out == null) {
                         out = FileWriter(File(Logger.dir(), logName("s1dash_auto_")))
                         out.write(logHeader())
@@ -441,6 +486,8 @@ object DataHub {
                     if (out != null) {
                         out.write((now - t0).toString() + row + "\n")
                         if (!on) { out.close(); out = null; recording = false; LogSync.kick(appContext) }
+                    } else if (replaying) {
+                        lead.clear()
                     } else {
                         lead.addLast(now to row)
                         while (lead.isNotEmpty() && now - lead.first().first > LogTrigger.LEAD_MS) lead.removeFirst()
@@ -469,7 +516,7 @@ object DataHub {
 
         @Synchronized
         fun start() {
-            if (active) return
+            if (active || replaying) return    // a replay isn't recorded again
             val f = File(dir(), logName("s1dash_"))
             file = f
             active = true

@@ -63,7 +63,7 @@ object TrackSender {
         val p = plan ?: TrackPlan(savedFrom(DataHub.prefs.getString(P_SAVED, null))).also { plan = it }
         // "online" = mobile data or Wi-Fi with real internet underneath: Tailscale stays up as a network
         // after the mobile data dies, so the VPN alone doesn't count here (it would hide jamming).
-        val volts = DataHub.get("bmVolts")
+        val volts = DataHub.liveGet("bmVolts")
         val rows = p.tick(now, engine, fix, LogSync.underlyingOnline(ctx)).map { if (now - it.t < 3000) it.copy(volts = volts) else it }
         if (rows.isNotEmpty()) {
             append(rows)

@@ -441,3 +441,27 @@ body.rhd .sk.br::before { right: auto; left: 0; border-width: 0 0 1px 1px; }
 /* Logger rows: keep the label on one line, let the value wrap (Tbox 766 px: "SimosTools logs" broke in two). */
 #lg-simos, #lg-sync { white-space: nowrap; }
 #lg-simos .val, #lg-sync .val { white-space: normal; padding-left: 16px; }
+
+/* Replay a real log (#1301): a red REPLAY badge in every header, and the control bar under the header */
+.rpl { display: none; font-size: 17px; padding: 2px 10px; border-radius: 3px; white-space: nowrap; cursor: pointer; letter-spacing: .06em; }
+.rpl.on { color: #fff; background: var(--red); border: 1px solid var(--red); font-weight: 600; }
+.rpl.idle { color: var(--amber); border: 1px solid rgba(240,168,28,.6); letter-spacing: 0; }
+.rpbar { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); width: 600px; height: 72px; z-index: 9;
+  display: flex; align-items: center; padding: 0 12px; background: rgba(12,13,15,.94); border: 1px solid var(--line);
+  border-top: 2px solid var(--red); border-radius: 4px; box-shadow: 0 6px 24px rgba(0,0,0,.6); }
+.rpbar[hidden] { display: none; }
+.rpbar .btn { flex: none; min-width: 52px; height: 44px; line-height: 42px; margin-left: 8px; padding: 0 10px; text-align: center;
+  border: 1px solid var(--line); border-radius: 3px; font-size: 19px; color: var(--text); cursor: pointer; }
+.rpbar .btn.on { border-color: var(--red); background: var(--red-dark); }
+.rpbar .btn:active { border-color: var(--red); }
+.rpbar .rp-play { margin-left: 0; min-width: 56px; font-size: 21px; }
+.rp-mid { flex: 1; min-width: 0; margin: 0 6px 0 14px; }
+.rp-top { display: flex; justify-content: space-between; font-size: 15px; color: var(--text-dim); margin-bottom: 7px; }
+.rp-top b { font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 10px; }
+.rp-top span { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rp-track { position: relative; height: 18px; cursor: pointer; touch-action: none; }
+.rp-track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 4px; background: #2a2c30; border-radius: 2px; }
+.rp-track i { position: absolute; left: 0; top: 7px; height: 4px; background: var(--red); border-radius: 2px; }
+.rp-track s { position: absolute; top: 2px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: #f2f2f2; }
+.rp-why { display: none; position: absolute; left: 12px; right: 12px; top: 74px; padding: 6px 10px; font-size: 16px; color: var(--amber);
+  background: rgba(12,13,15,.94); border: 1px solid rgba(240,168,28,.5); border-radius: 3px; }

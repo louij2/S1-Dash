@@ -15,6 +15,131 @@
     return o;
   }
 
+  // ---------- replay a real log (#1301): the same reader as LogReplay.kt, for the browser demo ----------
+  // Keep in step with LogReplay.kt: the S1 Dash keys (DataHub.LOG_COLUMNS), the SimosTools names and units
+  // (from s1-logs' columns.py), the step keys and the derived values.
+  var RP_DASH_KEYS = ["rpm", "boost", "map", "mapSp", "ambient", "iat", "coolant", "oil", "knockAvg",
+    "knock1", "knock2", "knock3", "knock4", "timing", "wastegate", "put", "lambda", "afr", "stft", "ltft",
+    "fpDi", "fpMpi", "pedal", "throttle", "speed", "ecuSpeed", "gear", "torque",
+    "clutchSlip", "clutchLoad", "clutchWarn", "battery",
+    "putSp", "lambdaSp", "torqueReq", "fpDiSp", "fpMpiSp", "lpfpDuty", "cruise", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev",
+    "hxMode", "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "hxTempProt",
+    "gLat", "gLon", "bmVolts", "bmTemp", "bmSoc",
+    "ambientBar", "misfires", "turbo", "dtcEcu", "dtcHaldex", "bmCharging", "hxFinTemp"];
+  var RP_STEP = ["gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex",
+    "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw"];
+  var RP_SIMOS = (function () {
+    function same(v) { return v; }
+    function hpa(v) { return v / 10; }
+    var pct = { "%": same }, deg = { "°": same, deg: same }, degC = { "°c": same, c: same }, bar = { bar: same },
+      kpa = { kpa: same, hpa: hpa }, nm = { nm: same }, none = { "": same }, m = {};
+    function add(key, names, units) { names.forEach(function (n) { m[n.toLowerCase()] = [key, units]; }); }
+    add("rpm", ["Engine Speed", "RPM"], { rpm: same });
+    add("pedal", ["Pedal Pos", "Accelerator Pedal"], pct);
+    add("throttle", ["TPS", "Throttle"], pct);
+    add("boost", ["Boost"], { bar: same, psi: function (v) { return v * 0.0689475729; }, kpa: function (v) { return v / 100; }, hpa: function (v) { return v / 1000; } });
+    add("map", ["MAP"], kpa); add("mapSp", ["MAP SP"], kpa); add("put", ["PUT"], kpa); add("putSp", ["PUT SP"], kpa);
+    add("ambient", ["Ambient Press"], kpa);
+    for (var c = 1; c <= 4; c++) add("knock" + c, ["Knock Cyl " + c], deg);
+    add("timing", ["Ign Avg", "Ignition Timing"], deg);
+    add("lambda", ["Lambda"], { l: same, "": same }); add("lambdaSp", ["Lambda SP"], { l: same, "": same });
+    add("iat", ["IAT"], degC); add("coolant", ["Coolant Temp"], degC); add("oil", ["Oil Temp"], degC);
+    add("fpMpi", ["FP MPI"], bar); add("fpMpiSp", ["FP MPI SP"], bar); add("fpDi", ["FP DI"], bar); add("fpDiSp", ["FP DI SP"], bar);
+    add("lpfpDuty", ["LPFP Duty"], pct);
+    add("torque", ["Torque"], nm); add("torqueReq", ["Torque Req"], nm);
+    add("wastegate", ["Wastegate"], pct);
+    add("gear", ["Gear"], none);
+    add("ecuSpeed", ["Vehicle Speed"], { "km/hr": same, "km/h": same, kph: same });
+    add("stft", ["STFT"], pct); add("ltft", ["LTFT"], pct);
+    add("battery", ["Battery Voltage"], { v: same });
+    add("cruise", ["Cruise"], none); add("misfires", ["Misfires"], none);
+    add("turbo", ["Turbo Speed"], { rpm: same, krpm: same });   // the PID is already krpm
+    return m;
+  })();
+  function rpSplitHeader(cell) {
+    var m = /^(.*?)\s*\(([^()]*)\)\s*$/.exec(cell.trim());
+    return m ? [m[1].trim(), m[2].trim()] : [cell.trim(), ""];
+  }
+  function rpNum(s) { if (s === undefined) return NaN; s = s.trim(); return s === "" || !/^[-+0-9.eE]+$/.test(s) ? NaN : Number(s); }
+  /** An S1 Dash or SimosTools CSV -> {name, format, keys, t: [ms], cols: [[value or NaN]]}. Throws Error(why). */
+  function replayParse(text, name) {
+    if (!text || !text.trim()) throw new Error("The file is empty");
+    var lines = text.replace(/^﻿/, "").split("\n");
+    var header = lines[0].replace(/\r$/, "").split(","), first = header[0].trim().toLowerCase(), dash = first === "time_ms";
+    if (!dash && first !== "time") {
+      if (first === "time stamp") throw new Error("This is a SimosTools CAN dump, not a log");
+      throw new Error("Not a log S1 Dash can replay: it starts with '" + header[0].slice(0, 30) + "'");
+    }
+    var keys = [], plan = [];
+    for (var i = 1; i < header.length; i++) {
+      var key = null, conv = null;
+      if (dash) { var k = header[i].trim(); if (RP_DASH_KEYS.indexOf(k) >= 0) { key = k; conv = function (v) { return v; }; } }
+      else {
+        var nu = rpSplitHeader(header[i]), mp = RP_SIMOS[nu[0].toLowerCase()], cv = mp && mp[1][nu[1].toLowerCase()];
+        if (mp && cv) { key = mp[0]; conv = cv; }
+      }
+      if (!key || keys.indexOf(key) >= 0) continue;
+      keys.push(key); plan.push([i, keys.length - 1, conv]);
+    }
+    if (!keys.length) throw new Error("No readings S1 Dash knows in this log");
+    var scale = dash ? 1 : 1000, t = [], cols = keys.map(function () { return []; }), t0 = NaN, last = -Infinity;
+    for (var r = 1; r < lines.length && t.length < 400000; r++) {
+      var line = lines[r].replace(/\r$/, "");
+      if (!line.trim()) continue;
+      var f = line.split(","), tv = rpNum(f[0]);
+      if (!isFinite(tv)) continue;
+      if (isNaN(t0)) t0 = tv;
+      var ms = Math.round((tv - t0) * scale);
+      if (ms <= last) ms = last + 1;   // SimosTools time can step back after a reconnect
+      last = ms; t.push(ms);
+      for (var c = 0; c < cols.length; c++) cols[c].push(NaN);
+      for (var p = 0; p < plan.length; p++) { var v = rpNum(f[plan[p][0]]); if (isFinite(v)) cols[plan[p][1]][t.length - 1] = plan[p][2](v); }
+    }
+    if (!t.length) throw new Error("No rows in this log");
+    return { name: name || "", format: dash ? "S1 Dash" : "SimosTools", keys: keys, t: t, cols: cols, dur: t[t.length - 1] };
+  }
+  function replayRow(log, ms) {
+    var t = log.t, lo = 0, hi = t.length - 1;
+    if (ms <= t[0]) return 0;
+    if (ms >= t[hi]) return hi;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (t[mid] <= ms) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+  /** The readings at ms: smooth values interpolated, steps held, blanks left blank, then the derived ones. */
+  function replayAt(log, ms) {
+    var out = {}, i = replayRow(log, ms), j = i + 1 < log.t.length && ms > log.t[i] ? i + 1 : i;
+    var f = j === i || log.t[j] === log.t[i] ? 0 : (ms - log.t[i]) / (log.t[j] - log.t[i]);
+    for (var k = 0; k < log.keys.length; k++) {
+      var a = log.cols[k][i], b = log.cols[k][j];
+      if (isNaN(a)) continue;
+      out[log.keys[k]] = f <= 0 || isNaN(b) || RP_STEP.indexOf(log.keys[k]) >= 0 ? a : a + (b - a) * f;
+    }
+    replayDerive(out);
+    return out;
+  }
+  function replayDerive(v) {
+    var map = v.map, amb = v.ambient;
+    if (v.boost === undefined && map !== undefined && amb !== undefined) v.boost = (map - amb) / 100;
+    if (v.ambientBar === undefined && amb !== undefined) v.ambientBar = amb / 100;
+    if (v.knockAvg === undefined && [1, 2, 3, 4].every(function (c) { return v["knock" + c] !== undefined; })) v.knockAvg = (v.knock1 + v.knock2 + v.knock3 + v.knock4) / 4;
+    if (v.lambda === undefined && v.afr !== undefined) v.lambda = v.afr / 14.7;
+    if (v.afr === undefined && v.lambda !== undefined) v.afr = v.lambda * 14.7;
+    if (v.boostDev === undefined && map !== undefined && v.mapSp !== undefined) v.boostDev = (map - v.mapSp) / 100;
+    [["lambda", "lambdaSp", "lambdaDev"], ["fpDi", "fpDiSp", "fpDiDev"], ["fpMpi", "fpMpiSp", "fpMpiDev"]].forEach(function (d) {
+      if (v[d[2]] === undefined && v[d[0]] !== undefined && v[d[1]] !== undefined) v[d[2]] = v[d[0]] - v[d[1]];
+    });
+  }
+
+  /** The made-up sample log (sample-replay.js), loaded on first use: a script works from file:// where a CSV can't be read. */
+  function replaySample(done) {
+    if (window.S1_SAMPLE_REPLAY) { done(window.S1_SAMPLE_REPLAY); return; }
+    var sc = document.createElement("script");
+    sc.src = "sample-replay.js";
+    sc.onload = function () { done(window.S1_SAMPLE_REPLAY || ""); };
+    sc.onerror = function () { done(""); };
+    document.head.appendChild(sc);
+  }
+
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
       bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", demo: "1", uiScale: "100" };
@@ -32,6 +157,51 @@
       { name: "openhaldex-2026-11-13T09-30-00Z-3fa9c2d1e077.json", at: "2026-11-13T09:30:00Z", fw: "11.8.2", gen: 51, where: "server" }];
     var demoPaused = false, DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6a2c91"/><stop offset="1" stop-color="#e0475b"/></linearGradient></defs><rect width="96" height="96" fill="url(#g)"/><circle cx="48" cy="48" r="24" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5"/></svg>');
     var t0 = Date.now(), peak = 0, logging = false, demoSlip = /[?&]slip/.test(location.search), demoGears = [1, 2, 3, 4, 5, 6];
+    // Replay (#1301): ?replay=sample (the made-up log), ?replay=<url of a CSV>, or a file picked here. ?rpos=<s> starts
+    // there (with ?still it stays there), ?rpstop pretends real data came in and stopped it.
+    var rp = { log: null, raw: 0, playing: false, running: false, speed: 1, loop: true, last: Date.now(), why: "", from: "", peak: 0 };
+    var STILL = /[?&]still/.test(location.search);
+    function rpPos() { return Math.min(rp.raw, rp.log.dur); }
+    function rpTick() {
+      var now = Date.now(), dt = now - rp.last;
+      rp.last = now;
+      if (!rp.log || !rp.running || !rp.playing || STILL) return;
+      rp.raw += dt * rp.speed;
+      if (rp.raw <= rp.log.dur) return;
+      if (rp.loop && rp.log.dur > 0) { if (rp.raw >= rp.log.dur + 1000) rp.raw = 0; }
+      else { rp.raw = rp.log.dur; rp.playing = false; }
+    }
+    function rpLoad(text, name, from) {
+      var log;
+      try { log = replayParse(text, name); } catch (e) { return e.message; }
+      rp.log = log; rp.from = from; rp.raw = 0; rp.playing = true; rp.running = true; rp.why = ""; rp.last = Date.now(); rp.peak = 0;
+      var m = /[?&]rpos=([\d.]+)/.exec(location.search);
+      if (m) rp.raw = Math.min(log.dur, parseFloat(m[1]) * 1000); else if (STILL) rp.raw = Math.round(log.dur * 0.3);
+      if (/[?&]rpstop/.test(location.search)) { rp.running = false; rp.playing = false; rp.why = "Stopped: live data is coming in from the ECU or OpenHaldex"; }
+      if (settings.demo !== "2") { settings.demo = "2"; try { localStorage.setItem("s1demo", JSON.stringify(settings)); } catch (e) {} }
+      return "";
+    }
+    function rpClose() { rp.log = null; rp.running = false; rp.playing = false; rp.why = ""; }
+    function rpBrief() {
+      if (!rp.log) return settings.demo === "2" || rp.why ? { state: "none", why: rp.why } : null;
+      return { state: !rp.running ? "stopped" : rp.playing ? "playing" : "paused", name: rp.log.name, format: rp.log.format, from: rp.from,
+        pos: Math.round(rpPos()), dur: rp.log.dur, speed: rp.speed, loop: rp.loop, why: rp.why };
+    }
+    function rpChanged(err) { setTimeout(function () { if (window.replayChanged) window.replayChanged(err); }, 0); }
+    (function () {
+      var m = /[?&]replay=([^&]+)/.exec(location.search);
+      if (!m) return;
+      var u = decodeURIComponent(m[1]);
+      if (u === "sample") { replaySample(function (txt) { rpChanged(txt ? rpLoad(txt, "sample-replay.csv", "sample") : "The sample log didn't load"); }); return; }
+      var x = new XMLHttpRequest();
+      x.open("GET", u);
+      x.onload = function () { rpChanged(x.status < 300 ? rpLoad(x.responseText, u.split("/").pop(), "url") : "That address said " + x.status); };
+      x.onerror = function () { rpChanged("Can't load " + u + ". A page opened from a file can't read other files: use Open a file…"); };
+      x.send();
+    })();
+    var DEMO_LOGS = [{ id: 412, filename: "s1dash_auto_2026-12-09_17-31-08.csv", started_at: "2026-12-09T17:31:08+00:00", duration_s: 46.2, n_pulls: 1, tune: "stage 1", device: "tbox", source: "api" },
+      { id: 408, filename: "simostools-2026_12_06-11_02_45.csv", started_at: "2026-12-06T11:02:45+00:00", duration_s: 1284.5, n_pulls: 3, tune: "stage 1", device: null, source: "upload" },
+      { id: 397, filename: "s1dash_2026-11-30_09-12-00.csv", started_at: "2026-11-30T09:12:00+00:00", duration_s: 612.0, n_pulls: 0, tune: null, device: "tbox", source: "api" }];
     return {
       snapshot: function () {
         var t = (Date.now() - t0) / 1000, pull = Math.max(0, Math.sin(t * 0.5));
@@ -51,11 +221,43 @@
         // Map slot: slot 1, the stalk menu choosing slot 3 for a few seconds, then slot 3, and back.
         var mph = t % 40, mcur = Math.floor(t / 40) % 2 ? 2 : 0;
         v.mapSlotRaw = mcur; v.mapMenuRaw = mph > 34 ? (mcur ? 0 : 2) : mcur;
+        // A replay shows the log alone, as the app does when no car is connected.
+        rpTick();
+        var replaying = !!(rp.log && rp.running);
+        if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
         return JSON.stringify({ v: v, s: { mapSlot: "reading", oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
-          bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, t: Date.now() });
+          bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, replay: rpBrief() || undefined, t: Date.now() });
       },
       settings: function () { return JSON.stringify(settings); },
-      setSetting: function (k, v) { settings[k] = v; try { localStorage.setItem("s1demo", JSON.stringify(settings)); } catch (e) {} },
+      setSetting: function (k, v) { settings[k] = v; if (k === "demo" && v !== "2") rpClose(); try { localStorage.setItem("s1demo", JSON.stringify(settings)); } catch (e) {} },
+      replayState: function () { return JSON.stringify(rpBrief() || { state: "none" }); },
+      replayLogs: function () { setTimeout(function () { window.replayLogsResult(JSON.stringify({ logs: DEMO_LOGS })); }, 400); },
+      // The demo has no s1-logs: every log in its list plays the sample.
+      replayOpenLog: function (id, name) { replaySample(function (txt) { rpChanged(txt ? rpLoad(txt, name, "s1-logs") : "The sample log didn't load"); }); },
+      replayOpenText: function (text, name) { return rpLoad(text, name, "sample"); },
+      replayOpenFile: function () {
+        var inp = document.createElement("input");
+        inp.type = "file"; inp.accept = ".csv,text/csv,text/plain";
+        inp.onchange = function () {
+          var f = inp.files[0], fr = new FileReader();
+          if (!f) return;
+          fr.onload = function () { rpChanged(rpLoad(String(fr.result), f.name, "file")); };
+          fr.readAsText(f);
+        };
+        inp.click();
+      },
+      replayPlay: function () {
+        if (!rp.log) return "Pick a log first";
+        if (!rp.loop && rp.raw >= rp.log.dur) rp.raw = 0;
+        rp.playing = true; rp.running = true; rp.why = ""; rp.last = Date.now();
+        return "";
+      },
+      replayPause: function () { rp.playing = false; },
+      replayStop: function () { rp.running = false; rp.playing = false; },
+      replayClose: function () { rpClose(); },
+      replaySpeed: function (x) { rp.speed = [0.5, 1, 2, 4].reduce(function (b, s) { return Math.abs(s - x) < Math.abs(b - x) ? s : b; }, 1); },
+      replaySeek: function (ms) { if (rp.log) rp.raw = Math.max(0, Math.min(rp.log.dur, ms)); },
+      replayLoop: function (on) { rp.loop = !!on; },
       // Your car photo: ?carphoto=<url> for screenshots, else one picked here, kept in this browser.
       carPhoto: function () {
         var m = /[?&]carphoto=([^&]+)/.exec(location.search);
@@ -907,7 +1109,128 @@
     for (i = 0; i < oe.length; i++) { oe[i].textContent = ov; oe[i].style.display = ov ? "block" : "none"; }
     var amb = document.querySelectorAll(".amb"), a = snap.v.ambientBar;
     for (i = 0; i < amb.length; i++) amb[i].textContent = a !== undefined ? fmt("bar", a, 3) : "";
+    renderReplay();
   }
+
+  // ---------- replay a real log (#1301): the REPLAY badge on every screen, the control bar and the log picker ----------
+  var rpShowUntil = 0, rpHidden = false, rpPrev = "", rpDrag = false;
+  function replayLive() { var r = snap.replay; return !!r && (r.state === "playing" || r.state === "paused"); }
+  function mmss(ms) { var x = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(x / 60) + ":" + pad2(x % 60); }
+  function replayLine() {
+    var r = snap.replay;
+    if (!r || r.state === "none") return r && r.why ? r.why : "no log chosen";
+    return (r.name || "log") + " · " + (r.why || (r.state === "playing" ? "playing" : r.state === "paused" ? "paused" : "stopped"));
+  }
+  function rpBarOn() { rpShowUntil = Date.now() + 6000; rpHidden = false; }
+  function renderReplay() {
+    var r = snap.replay, st = r ? r.state : "", live = replayLive(), i;
+    var txt = live ? "REPLAY" + (st === "paused" ? " ❚❚" : "") : st === "stopped" ? "REPLAY stopped" : st === "none" ? "Replay: pick a log" : "";
+    var cls = "rpl" + (live ? " on" : " idle");
+    var ch = document.querySelectorAll(".rpl");
+    for (i = 0; i < ch.length; i++) { if (ch[i].textContent !== txt) ch[i].textContent = txt; ch[i].className = cls; ch[i].style.display = txt ? "block" : "none"; }
+    if (st !== rpPrev) {
+      if (live && rpPrev !== "playing" && rpPrev !== "paused") rpBarOn();   // just started: show the controls a moment
+      if (st === "stopped" || st === "paused") rpHidden = false;
+      rpPrev = st;
+    }
+    var bar = $("rpbar");
+    var show = !!r && st !== "none" && !modalOpen() && !rpHidden && (rpDrag || Date.now() < rpShowUntil || st !== "playing");
+    if (bar.hidden !== !show) bar.hidden = !show;
+    if (!show) return;
+    $("rp-play").textContent = st === "playing" ? "❚❚" : "▶";
+    $("rp-name").textContent = (r.name || "") + (r.format ? " · " + r.format : "");
+    $("rp-time").textContent = mmss(r.pos) + " / " + mmss(r.dur);
+    var pc = r.dur ? Math.min(100, 100 * r.pos / r.dur) : 0;
+    $("rp-fill").style.width = pc.toFixed(2) + "%";
+    $("rp-knob").style.left = pc.toFixed(2) + "%";
+    $("rp-speed").textContent = (r.speed === 0.5 ? "½" : r.speed) + "×";
+    $("rp-loop").className = "btn" + (r.loop ? " on" : "");
+    $("rp-why").textContent = r.why || "";
+    $("rp-why").style.display = r.why ? "block" : "none";
+  }
+  function rpAct(f) { return function (e) { e.stopPropagation(); rpBarOn(); f(); tick(); }; }
+  $("rp-play").onclick = rpAct(function () {
+    var r = snap.replay || {};
+    if (r.state === "playing") B.replayPause();
+    else B.replayPlay();   // why not (if not) shows on the bar from the next snapshot
+  });
+  $("rp-speed").onclick = rpAct(function () {
+    var sp = [0.5, 1, 2, 4], cur = (snap.replay || {}).speed || 1;
+    B.replaySpeed(sp[(sp.indexOf(cur) + 1) % sp.length]);
+  });
+  $("rp-loop").onclick = rpAct(function () { B.replayLoop(!(snap.replay || {}).loop); });
+  $("rp-log").onclick = rpAct(openReplayPicker);
+  $("rp-close").onclick = rpAct(function () {
+    B.replayClose();
+    B.setSetting("demo", "0"); settings.demo = "0";
+    if (current === "settings") renderSettings();
+  });
+  (function () {
+    var tr = $("rp-track");
+    function seek(e) {
+      var r = snap.replay, q = tr.getBoundingClientRect();
+      if (!r || !r.dur || !q.width) return;
+      B.replaySeek(Math.max(0, Math.min(1, (e.clientX - q.left) / q.width)) * r.dur);
+      rpBarOn();
+    }
+    tr.addEventListener("pointerdown", function (e) { rpDrag = true; seek(e); try { tr.setPointerCapture(e.pointerId); } catch (x) {} });
+    tr.addEventListener("pointermove", function (e) { if (rpDrag) seek(e); });
+    tr.addEventListener("pointerup", function () { rpDrag = false; });
+    tr.addEventListener("pointercancel", function () { rpDrag = false; });
+  })();
+  function onReplayChip(e) {
+    e.stopPropagation();
+    var r = snap.replay;
+    if (!r || r.state === "none") { openReplayPicker(); return; }
+    if (!$("rpbar").hidden) { rpHidden = true; rpShowUntil = 0; } else rpBarOn();
+    renderReplay();
+  }
+
+  var rpLogs = [];
+  function openReplayPicker() {
+    rpPickList(null, "Looking for logs on s1-logs…");
+    if (typeof B.replayLogs === "function") B.replayLogs();
+  }
+  function rpPickList(logs, text) {
+    rpLogs = logs || [];
+    var h = '<div class="row" id="rp-file">Open a file…<span class="sub">S1 Dash or SimosTools CSV</span><span class="chev">›</span></div>' +
+      '<div class="row" id="rp-sample">Sample log<span class="sub">made up, 45 s</span><span class="chev">›</span></div>' +
+      rpLogs.map(function (l, i) {
+        var bits = [mmss((l.duration_s || 0) * 1000), (l.n_pulls || 0) + (l.n_pulls === 1 ? " pull" : " pulls")];
+        if (l.tune) bits.push(l.tune);
+        return '<div class="row" data-rplog="' + i + '">' + esc(l.started_at ? when(l.started_at) : l.filename) +
+          '<span class="sub">' + esc(bits.join(" · ")) + '</span><span class="chev">›</span></div>';
+      }).join("");
+    openModal(rpLogs.length ? "Replay a log · newest first" : "Replay a log", text, h, null, null);
+    $("rp-file").onclick = function () { closeModal(); B.replayOpenFile(); };
+    $("rp-sample").onclick = function () {
+      openModal("Replay a log", "Loading the sample…", "", null, null);
+      replaySample(function (txt) { window.replayChanged(!txt ? "The sample log didn't load" : typeof B.replayOpenText === "function" ? B.replayOpenText(txt, "sample-replay.csv") : "Update S1 Dash for the sample"); });
+    };
+    var rows = document.querySelectorAll("#m-list [data-rplog]");
+    for (var i = 0; i < rows.length; i++) rows[i].onclick = function () {
+      var l = rpLogs[+this.getAttribute("data-rplog")];
+      openModal("Replay a log", "Downloading " + l.filename + "…", "", null, null);
+      B.replayOpenLog(l.id, l.filename);
+    };
+  }
+  window.replayLogsResult = function (j) {
+    if (!modalOpen() || !$("rp-file")) return;   // closed or moved on meanwhile
+    var o = {};
+    try { o = JSON.parse(j); } catch (e) {}
+    var logs = o.logs || [];
+    // With a list that pages, no line of text: the dialog wouldn't fit the screen with both.
+    rpPickList(logs, o.error ? o.error : logs.length ? "" : "No logs on s1-logs yet");
+  };
+  /** A log was loaded (or not): "" or why not. */
+  window.replayChanged = function (err) {
+    if (err) { openModal("Can't replay that", err, "", null, null); return; }
+    if (modalOpen() && $("m-title").textContent.indexOf("Replay a log") === 0) closeModal();
+    settings.demo = "2";
+    tick();
+    rpBarOn();
+    if (current === "settings") renderSettings();
+  };
 
   function batState(x) { return x === undefined ? "" : x > 15 || x < 11.8 ? "alarm" : x > 14.8 || x < 12.2 ? "warn" : ""; }
   function batAlert() { try { return snap.s.bmAlert ? JSON.parse(snap.s.bmAlert) : null; } catch (e) { return null; } }
@@ -922,6 +1245,7 @@
     if (v.knockAvg !== undefined && v.knockAvg <= -3) return ["warn", "Knock<br>" + v.knockAvg.toFixed(1) + "°"];
     if (v.clutchLoad !== undefined && v.clutchLoad >= 70) return ["warn", "Clutch warm<br>estimate"];
     if (v.oil !== undefined && v.oil < 80) return ["", "Oil warming up<br>avoid full load"];
+    if (replayLive()) return ["", ""];   // a replay: the car isn't connected, and that's expected
     if (settings.ohEnabled === "1" && s.oh && s.oh !== "connected" && s.oh !== "demo") return ["warn", "OpenHaldex<br>" + s.oh];
     if (settings.ecuAdapter !== "none" && s.ecu && s.ecu.indexOf("connected") !== 0 && s.ecu !== "demo") return ["warn", "ECU<br>" + s.ecu];
     return ["", ""];
@@ -1976,6 +2300,7 @@
   });
   $("rec-btn").onclick = function () {
     var info = JSON.parse(B.logInfo());
+    if (!info.active && replayLive()) { openModal("Not while replaying", "The logger records the car, not a replayed log. Close the replay first (✕ on its bar).", "", null, null); return; }
     if (info.active) B.logStop(); else { B.logStart(); recStart = Date.now(); }
     setTimeout(renderLogger, 150);
   };
@@ -2295,7 +2620,10 @@
       (u ? wide('<div class="row" id="upd-row">S1 Dash ' + esc(/^\d/.test(B.version()) ? "v" + B.version() : B.version()) + '<span class="val" id="upd-val"></span><span class="btn" id="upd-btn">Check</span></div>') +
         link("upd-all", "All releases", "pick one to install") +
         toggle("updateCheck", "Look for updates", "every 6 h") + toggle("updateAuto", "Download them by themselves", "installing waits for you") : "") +
-      toggle("demo", "Demo mode", "made-up readings"), u && (u.status === "ready" || u.status === "available"));
+      (typeof B.replayState === "function" ?
+        wide(unitRow("demo", "Demo", [["0", "Off"], ["1", "Made-up"], ["2", "Replay a log"]])) +
+        (settings.demo === "2" ? wide('<div class="row" id="rp-row">Replaying<span class="val" id="rp-set">' + esc(replayLine()) + '</span><span class="btn" id="rp-choose">Choose…</span></div>') : "")
+        : toggle("demo", "Demo mode", "made-up readings")), u && (u.status === "ready" || u.status === "available"));
 
     // Page list order: look and feel, then the car's systems, then data, then the device itself (3 to a row).
     var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "battery", "chrono", "logs", "sms", "controls", "perms", "system"];
@@ -2354,6 +2682,7 @@
       e.stopPropagation();
       var k = this.getAttribute("data-unit"), val = this.getAttribute("data-uval");
       if (k === "carPicture" && val === "own" && !carPhotoUrl) { pickPhoto(); return; }
+      if (k === "demo" && val === "2") { openReplayPicker(); return; }   // a log first; choosing one switches the demo over
       B.setSetting(k, val); settings[k] = val; buildDials(); if (k === "carRoof" || k === "carPicture") buildCars(); if (k === "menuStyle") buildRing(); if (k === "driveSide") applySide(); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");
@@ -2401,6 +2730,7 @@
       B.setSetting("mapSlotNames", v); settings.mapSlotNames = v;
     };
     opt("upd-all").onclick = showReleases;
+    opt("rp-choose").onclick = function (e) { e.stopPropagation(); openReplayPicker(); };
     opt("dragy-open").onclick = function (e) { e.stopPropagation(); openDragy(); };
     opt("dragy-check").onclick = function (e) { e.stopPropagation(); dragyCheck(); };
     var ver = B.version();
@@ -2563,6 +2893,7 @@
       var p = document.createElement("span"); p.className = "simos"; h[i].insertBefore(p, h[i].firstChild);
       var o = document.createElement("span"); o.className = "ovr"; h[i].insertBefore(o, h[i].firstChild);
       var c = document.createElement("span"); c.className = "cp"; c.onclick = openCarPlay; h[i].insertBefore(c, h[i].firstChild);
+      var rb = document.createElement("span"); rb.className = "rpl"; rb.onclick = onReplayChip; h[i].insertBefore(rb, h[i].firstChild);
     }
   })();
   buildDials();
