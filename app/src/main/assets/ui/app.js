@@ -2426,7 +2426,7 @@
       fs.modules.forEach(function (m) {
         if (!m.uds || (pick.length && pick.indexOf(m.addr) < 0)) return;
         h += '<div class="row head' + (faultGroup === m.addr ? " sel" : "") + '" data-group="' + m.addr + '">' + m.addr + " " + esc(m.name) +
-          (m.critical ? '<span class="sub">watched</span>' : "") +
+          (m.critical || m.id ? '<span class="sub">' + [m.critical ? "watched" : "", m.id && m.addr !== "01" ? "id " + m.id : ""].filter(Boolean).join(" · ") + "</span>" : "") +
           '<span class="badge' + (m.count > 0 ? " warn" : "") + '">' + faultBadge(m) + "</span></div>";
         if (faultGroup === m.addr) h += faultCodes(m);
       });
