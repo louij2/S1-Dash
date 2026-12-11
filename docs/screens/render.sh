@@ -1,6 +1,8 @@
 #!/bin/sh
 # Render the README screenshots from the real UI and its browser demo data.
 # Usage: docs/screens/render.sh [path-to-headless-chrome]
+# The demo data is made up. replay-log.csv is 45 s of a real SimosTools log (a third-gear pull),
+# engine readings only: no GPS or speed columns, the clock starts at 0.
 set -e
 here=$(cd "$(dirname "$0")" && pwd)
 ui="file://$here/../../app/src/main/assets/ui/index.html"
@@ -8,21 +10,48 @@ chrome=${1:-$(ls -d "$HOME"/.cache/ms-playwright/chromium_headless_shell-*/chrom
 [ -x "$chrome" ] || { echo "headless Chrome not found" >&2; exit 1; }
 shot() { # shot <out.png> <width,height> <query>
   rm -f "$here/$1"
-  "$chrome" --no-sandbox --hide-scrollbars --disable-gpu \
-    --window-size="$2" --virtual-time-budget=4000 \
+  "$chrome" --no-sandbox --hide-scrollbars --disable-gpu --allow-file-access-from-files \
+    --window-size="$2" --virtual-time-budget=6000 \
     --screenshot="$here/$1" "$ui?still&$3" >/dev/null 2>&1
   [ -s "$here/$1" ] || { echo "$1 didn't render" >&2; exit 1; }
   echo "$1"
 }
-shot perf-800x480.png   800,480   "screen=perf"
-shot perf-1920x720.png  1920,720  "screen=perf"
+log="replay=../../../../../docs/screens/replay-log.csv&rpos=19&rphide"   # the real log at the top of the pull, bar folded away
+sms="smsEnabled=1&smsNumbers=07700900123"                          # a made-up number
+slots="mapSlotNames=Daily%7CTrack%7CRain%7CValet"
+
+# Main screens
+shot perf-800x480.png   800,480   "screen=perf&$log"
+shot perf-1920x720.png  1920,720  "screen=perf&$log"
 shot perf-portrait.png  1080,1920 "screen=perf&theme=quattro"
 shot perf-tablet.png    1280,800  "screen=perf"
 shot perf-clutch.png    800,480   "screen=perf&slip"
-shot engine.png         1024,600  "screen=engine"
+shot perf-lhd.png       800,480   "screen=perf&lhd"
+shot replay.png         800,480   "screen=perf&replay=../../../../../docs/screens/replay-log.csv&rpos=19"
+shot menu-ring.png      800,480   "screen=menu&ring"
+shot menu-tiles.png     800,480   "screen=menu"
+shot engine.png         1024,600  "screen=engine&$log"
 shot awd.png            800,480   "screen=awd"
+shot chrono.png         800,480   "screen=sport"
+shot battery.png        800,480   "screen=battery"
+shot tyres.png          800,480   "screen=tyres"
+shot tyres-leak.png     800,480   "screen=tyres&tyreleak"
+shot trips.png          800,480   "screen=trips&trackCar=1"
+shot logger.png         800,480   "screen=logger&autoLog=pedal"
 shot faults.png         800,480   "screen=faults"
-shot settings.png       800,480   "screen=settings"
+
+# Settings: the page list, then the pages
+shot settings.png        800,480  "screen=settings&$slots"
+shot set-dials.png       800,480  "screen=settings&cat=dials"
+shot set-slots.png       800,480  "screen=settings&cat=slots&$slots"
+shot set-battery.png     800,480  "screen=settings&cat=battery"
+shot set-tyres.png       800,480  "screen=settings&cat=tyres"
+shot set-logs.png        800,480  "screen=settings&cat=logs"
+shot set-sms.png         800,480  "screen=settings&cat=sms&$sms"
+shot set-controls.png    800,480  "screen=settings&cat=controls"
+shot set-system.png      800,480  "screen=settings&cat=system"
+
+# ECU files and the flash hand-off
 shot ecu-files.png      800,480   "screen=tune"
 shot flash-checks.png   800,480   "screen=tune&flash=check"
 shot flash-handoff.png  800,480   "screen=tune&flash=handoff"
