@@ -52,6 +52,8 @@ dependencies {
     implementation("androidx.webkit:webkit:1.11.0")
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // USB serial (CH340, CP210x, PL2303, FTDI, CDC) for the TPMS receiver (#982). MIT licence.
+    implementation("com.github.mik3y:usb-serial-for-android:3.8.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013") // the real org.json; Android's is a stub in unit tests
 }

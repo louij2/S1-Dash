@@ -178,7 +178,7 @@ object SensorLink {
     private var gps: GpsSource? = null
     private var g: GSensor? = null
     @Volatile private var lastG = 0L
-    private val me by lazy { DataHub.prefs.getString("linkId", null) ?: java.util.UUID.randomUUID().toString().take(8).also { DataHub.prefs.edit().putString("linkId", it).apply() } }
+    val me by lazy { DataHub.prefs.getString("linkId", null) ?: java.util.UUID.randomUUID().toString().take(8).also { DataHub.prefs.edit().putString("linkId", it).apply() } }
 
     /** The dash: listen for a phone. */
     fun listen(ctx: Context) {
@@ -211,6 +211,12 @@ object SensorLink {
         if (o.optString("id") == me || o.optInt("v") != 1) return
         val now = System.currentTimeMillis()
         val name = o.optString("src", "phone").take(24)
+        // The head unit's tyres (#982); a packet with only those isn't a phone.
+        val tpms = o.optJSONObject("tpms")
+        if (tpms != null) {
+            TpmsHub.fromLink(tpms, o.optString("tpmsSt").take(80), name)
+            if (!o.has("gLat") && !o.has("lat")) return
+        }
         DataHub.status["link"] = "phone: $name"
         val gPref = DataHub.setting("gSource")
         if (o.has("gLat") && (gPref == "phone" || (gPref == "auto" && DataHub.status["g"] != "ok"))) {
@@ -264,7 +270,7 @@ object SensorLink {
     }
 
     /** 255.255.255.255 plus each up interface's own broadcast address (hotspots often drop the first). */
-    private fun broadcasts(): List<InetAddress> {
+    fun broadcasts(): List<InetAddress> {
         val out = arrayListOf(InetAddress.getByName("255.255.255.255"))
         try {
             for (ni in NetworkInterface.getNetworkInterfaces()) {
