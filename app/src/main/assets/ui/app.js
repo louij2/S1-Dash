@@ -2417,7 +2417,9 @@
         (faultGroup === "01" ? codeRows(B.ecuDtcs()) : "") + hxGroup(v);
     } else {
       var pick = (settings.faultMods || "").split(",").filter(Boolean);
+      var ecuUp = !snap.s.ecu || snap.s.ecu.indexOf("connected") === 0 || snap.s.ecu === "demo";
       var line = fs.busy ? (FAULT_BUSY[fs.busy] || fs.busy) + (fs.progress ? ": " + fs.progress : "…") :
+        faultAsked && !ecuUp && Date.now() - faultAsked < 600000 ? "waiting for the ECU link (" + snap.s.ecu + ")" :
         fs.notice || (fs.at ? "last scan " + ago((Date.now() - fs.at) / 1000) : "not scanned yet");
       var h = '<div class="row" id="f-top">Modules<span class="val' + (fs.notice && !fs.busy ? " warn" : "") + '">' + esc(line) + '</span>' +
         '<span class="btn" id="f-pick">Choose…</span><span class="btn" id="f-probe">Find…</span></div>';
@@ -2465,7 +2467,9 @@
       '<div class="row" id="f-sweep">Also try every other address (about 2 min)<span class="chev">›</span></div>', "Find", function () { faultGo(B.faultProbe(false)); });
     $("f-sweep").onclick = function () { closeModal(); faultGo(B.faultProbe(true)); };
   }
+  var faultAsked = 0;   // a scan/find/clear waits in the ECU thread's queue until the dongle connects
   function faultGo(ok) {
+    if (ok) faultAsked = Date.now();
     if (ok === false) openModal("No ECU link", "Fault memory talks to the car through the ECU adapter: set one up in Settings › Engine ECU.", "", null, null);
     setTimeout(renderFaults, 300);
   }
