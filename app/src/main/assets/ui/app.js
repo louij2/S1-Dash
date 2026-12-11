@@ -933,7 +933,7 @@
     if (id === "faults") renderFaults();
     if (id === "battery") batShown = false;
     if (id === "trips") renderTrips();
-    if (id === "settings") { setCat = null; renderSettings(); }
+    if (id === "settings") { setCat = startCat; startCat = null; renderSettings(); }
     var pgs = $(id) ? $(id).querySelectorAll(".paged") : [];
     for (var pi = 0; pi < pgs.length; pi++) pgs[pi]._pg.page = 0;
     setTimeout(function () { fitPages($(id)); }, 0);
@@ -1167,6 +1167,7 @@
 
   // ---------- replay a real log (#1301): the REPLAY badge on every screen, the control bar and the log picker ----------
   var rpShowUntil = 0, rpHidden = false, rpPrev = "", rpDrag = false;
+  var RP_NOBAR = /[?&]rphide/.test(location.search);   // ?rphide: replay without its bar (README screenshots)
   function replayLive() { var r = snap.replay; return !!r && (r.state === "playing" || r.state === "paused"); }
   function mmss(ms) { var x = Math.max(0, Math.floor((ms || 0) / 1000)); return Math.floor(x / 60) + ":" + pad2(x % 60); }
   function replayLine() {
@@ -1187,7 +1188,7 @@
       rpPrev = st;
     }
     var bar = $("rpbar");
-    var show = !!r && st !== "none" && !modalOpen() && !rpHidden && (rpDrag || Date.now() < rpShowUntil || st !== "playing");
+    var show = !!r && st !== "none" && !modalOpen() && !rpHidden && !RP_NOBAR && (rpDrag || Date.now() < rpShowUntil || st !== "playing");
     if (bar.hidden !== !show) bar.hidden = !show;
     if (!show) return;
     $("rp-play").textContent = st === "playing" ? "❚❚" : "▶";
@@ -2570,6 +2571,7 @@
 
   function opt(id) { return $(id) || {}; }
   var setCat = null;   // the open settings page, null = the page list
+  var startCat = (location.search.match(/[?&]cat=(\w+)/) || [])[1] || null;   // ?cat=<page> opens one first (README screenshots)
   // ---------- Dragy (GPS box): open its app, or check what it sends ----------
   var dragyNote = "GPS box: its app, or check what it sends";
   function openDragy() {

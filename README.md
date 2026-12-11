@@ -36,24 +36,54 @@ as OEM+.
 
 ## Screens
 
-| Performance (S1 theme, 800×480) | Wide screen (1920×720) |
+Rendered from the app's own UI by `docs/screens/render.sh`. The dials and engine data play back 45 s of a
+real SimosTools log (a third-gear pull, engine readings only); everything else is the made-up demo data.
+
+| Performance (800×480) | Wide screen (1920×720) |
 |---|---|
 | ![](docs/screens/perf-800x480.png) | ![](docs/screens/perf-1920x720.png) |
 
-| Engine data | All-wheel drive | Fault memory | Settings |
-|---|---|---|---|
-| ![](docs/screens/engine.png) | ![](docs/screens/awd.png) | ![](docs/screens/faults.png) | ![](docs/screens/settings.png) |
+| Menu (ring) | Menu (tiles) | Engine data |
+|---|---|---|
+| ![](docs/screens/menu-ring.png) | ![](docs/screens/menu-tiles.png) | ![](docs/screens/engine.png) |
 
-| Clutch slipping warning | ECU files |
-|---|---|
-| ![](docs/screens/perf-clutch.png) | ![](docs/screens/ecu-files.png) |
+| All-wheel drive | Chrono | Data logger |
+|---|---|---|
+| ![](docs/screens/awd.png) | ![](docs/screens/chrono.png) | ![](docs/screens/logger.png) |
+
+| Battery (BM6) | Tyres (TPMS) | Tyre warnings |
+|---|---|---|
+| ![](docs/screens/battery.png) | ![](docs/screens/tyres.png) | ![](docs/screens/tyres-leak.png) |
+
+| Trips & tracker | Fault memory | Replaying a log |
+|---|---|---|
+| ![](docs/screens/trips.png) | ![](docs/screens/faults.png) | ![](docs/screens/replay.png) |
+
+| Clutch slipping warning | Left-hand drive keys | ECU files |
+|---|---|---|
+| ![](docs/screens/perf-clutch.png) | ![](docs/screens/perf-lhd.png) | ![](docs/screens/ecu-files.png) |
 
 | Before the flash | In SimosTools | Health check |
 |---|---|---|
 | ![](docs/screens/flash-checks.png) | ![](docs/screens/flash-handoff.png) | ![](docs/screens/flash-health.png) |
 
+### Settings
+
+| All settings | Dials | Map slots |
+|---|---|---|
+| ![](docs/screens/settings.png) | ![](docs/screens/set-dials.png) | ![](docs/screens/set-slots.png) |
+
+| Battery & trips | Tyres (TPMS) | Logs & upload |
+|---|---|---|
+| ![](docs/screens/set-battery.png) | ![](docs/screens/set-tyres.png) | ![](docs/screens/set-logs.png) |
+
+| Text the car | Controls & CarPlay | Updates & demo |
+|---|---|---|
+| ![](docs/screens/set-sms.png) | ![](docs/screens/set-controls.png) | ![](docs/screens/set-system.png) |
+
 [Tablet, 16:10](docs/screens/perf-tablet.png). Portrait screens stack the full engine data set under the dials:
 [A1 quattro theme, 1080×1920](docs/screens/perf-portrait.png). Themes: **S1 cluster**, **A1 quattro**, **MMI black**.
+Only the Performance screen has its own wide layout; the other screens keep their 800×480 layout, scaled to fit.
 
 ## Android Auto (experimental)
 
