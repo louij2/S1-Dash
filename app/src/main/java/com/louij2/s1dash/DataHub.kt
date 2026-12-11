@@ -54,6 +54,8 @@ object DataHub {
         "carplayPkg" to "",           // the head unit's CarPlay app, picked in Settings (#1060)
         "carplayName" to "",
         "returnBubble" to "1",        // floating "S1" button over other apps to come back
+        "adbHome" to "0",             // #1307: Wireless debugging back after a restart, home Wi-Fi only
+        "adbHomeWifi" to "",          // home Wi-Fi names, one per line
         "stayConnected" to "1",       // keep OpenHaldex and the dongle going behind CarPlay (#1061)
         "unitPressure" to "bar",      // bar | psi | kPa: what the screens show; logs stay metric
         "unitTemp" to "C",            // C | F
@@ -130,6 +132,7 @@ object DataHub {
         prefs.edit().putString(key, value).apply()
         if (key == "autoLog") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
+        if (key == "adbHome") AdbHome.kick(appContext, if (value == "1") "switched on" else "switched off")
         if (key == "demo" && value != "2") Replay.close()
         if (key in setOf("tpmsSource", "tpmsRelay", "tpmsBaud") && sourceOwners.isNotEmpty() && setting("demo") != "1") TpmsHub.start(appContext, false)
         if (key in setOf("ohEnabled", "ohHost", "ecuAdapter", "ecuMac", "bridgeName", "bridgePassword", "demo", "bm6Enabled", "bm6Mac", "bm6Type", "chronoGps", "gSource", "gpsSource", "linkRole")) restartSources()

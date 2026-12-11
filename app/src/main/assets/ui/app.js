@@ -142,7 +142,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -422,6 +422,9 @@
       // The demo is a fully set-up device; ?perms pretends two permissions are missing, to try the prompt.
       permState: function () { var miss = /[?&]perms/.test(location.search); return JSON.stringify({ overlay: !miss, notif: true, battery: !miss }); },
       askPerm: function () {}, overlayAllowed: function () { return /[?&]overlay/.test(location.search); }, askOverlay: function () {},
+      adbHomeState: function () { return JSON.stringify({ granted: !/[?&]nogrant/.test(location.search), bgLocation: !/[?&]nogrant/.test(location.search), ssid: "HomeNet", homes: demoAdbHomes, status: settings.adbHome === "1" ? (demoAdbHomes.length ? "on: HomeNet" : "no home Wi-Fi set") : "off", adbWifi: settings.adbHome === "1" && demoAdbHomes.length > 0, pkg: "com.louij2.s1dash" }); },
+      adbHomeUseThis: function () { demoAdbHomes = ["HomeNet"]; return "HomeNet"; },
+      adbHomeClear: function () { demoAdbHomes = []; },
       connLog: function () { return "21 Nov 10:00:01  sources started\n21 Nov 10:00:02  OpenHaldex: connected\n21 Nov 10:00:03  ECU: connected (SimosTools dongle)\n21 Nov 10:04:12  ECU: BLE link dropped (status 8: link timeout, the radio lost the dongle), asking again"; },
       calState: function () {
         var o = { state: cal.state, message: "", slots: cal.slots };
@@ -2052,6 +2055,7 @@
 
   // ---------- logs to s1-logs (#947): pairing, SimosTools folder, sync ----------
   var demoSmsPin = false;
+  var demoAdbHomes = [];
   var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
@@ -2593,6 +2597,19 @@
     // Settings pages: each fits the screen without scrolling, rows two to a line; .wide takes the whole line.
     function wide(row) { return row.replace('<div class="row', '<div class="row wide'); }
     function stat(id, label, text) { return '<div class="row dim">' + label + '<span class="val" id="' + id + '">' + esc(text || "--") + "</span></div>"; }
+    // #1307: Wireless debugging back after a restart, on the home Wi-Fi only.
+    function adbHomeRows() {
+      var a = parseOr("adbHomeState") || {}, homes = a.homes || [], here = a.ssid && homes.indexOf(a.ssid) < 0;
+      var h = toggle("adbHome", "Wireless debugging at home", "back on after a restart, home Wi-Fi only") +
+        '<div class="row" id="adb-wifi"><span style="white-space:nowrap">Home Wi-Fi</span><span class="val" style="padding-left:12px">' + esc(homes.join(", ") || "not set") + '</span><span class="btn">' +
+        (here ? "Add " + esc(a.ssid) : homes.length ? "Clear" : "Use this Wi-Fi") + "</span></div>";
+      var pk = esc(a.pkg || "com.louij2.s1dash"), need = [];
+      if (!a.granted) need.push("adb shell pm grant " + pk + " android.permission.WRITE_SECURE_SETTINGS");
+      if (a.bgLocation === false) need.push("adb shell pm grant " + pk + " android.permission.ACCESS_BACKGROUND_LOCATION");   // the Wi-Fi name after a restart
+      if (settings.adbHome === "1") h += !need.length ? wide(stat("adb-st", "Wireless debugging", a.status)) :
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">One-off, from a computer over ADB: ' + need.join(" ; ") + "</div>");
+      return h;
+    }
     function link(id, label, val, chev) { return '<div class="row" id="' + id + '">' + label + '<span class="val">' + esc(val || "") + '</span><span class="chev">' + (chev || "›") + "</span></div>"; }
     var UNITS_SHORT = { bar: "bar", psi: "psi", kPa: "kPa", C: "°C", F: "°F", kmh: "km/h", mph: "mph" };
     var cats = [];
@@ -2738,7 +2755,8 @@
       (settings.mediaKeysFlip !== undefined ? toggle("mediaKeysFlip", "Wheel ‹ › flips screens", "off = they skip tracks") : "") +
       (canSwitch() ? wide('<div class="row">CarPlay app<span class="val">' + esc(settings.carplayName || "not set") + '</span><span class="btn" id="pick-cp">Choose…</span></div>') +
         toggle("returnBubble", "Floating S1 button", "a small S1 badge over CarPlay: tap to come back") : "") +
-      (typeof B.connLog === "function" ? link("conn-log", "Connection log") : ""));
+      (typeof B.connLog === "function" ? link("conn-log", "Connection log") : "") +
+      (typeof B.adbHomeState === "function" ? adbHomeRows() : ""));
 
     if (typeof B.permState === "function") {
       var pst = permState(), missing = Object.keys(PERMS).filter(function (k) { return pst[k] === false; }).length;
@@ -2773,10 +2791,17 @@
       B.setSetting(k, val); settings[k] = val;
       if (k === "theme" || k === "boostTarget") buildDials();
       if (k === "uiScale") layout();
+      if (k === "adbHome") setTimeout(function () { if (setCat === "controls") renderSettings(); }, 1200);   // the check runs in the background
       renderSettings();
     };
     if ($("br-pass")) $("br-pass").onchange = function () { B.setSetting("bridgePassword", this.value.trim()); };
     if ($("pick-cp")) $("pick-cp").onclick = pickApp;
+    if ($("adb-wifi")) $("adb-wifi").onclick = function () {
+      var a = parseOr("adbHomeState") || {}, homes = a.homes || [];
+      if (a.ssid && homes.indexOf(a.ssid) < 0) { B.adbHomeUseThis(); renderSettings(); }
+      else if (homes.length) openModal("Forget the home Wi-Fi?", "Wireless debugging then stays off after a restart until a home Wi-Fi is set again.", "", "Forget", function () { B.adbHomeClear(); renderSettings(); });
+      else openModal("Not on a Wi-Fi", "Connect this unit to the home Wi-Fi first. (Android only gives the name with Location allowed.)", "", "", null);
+    };
     if ($("conn-log")) $("conn-log").onclick = showConnLog;
     if ($("chrono-clearline")) $("chrono-clearline").onclick = function (e) { e.stopPropagation(); chronoCmd("clearLine"); renderSettings(); };
     if ($("pick-paint")) $("pick-paint").onclick = function (e) { e.stopPropagation(); pickPaint(); };

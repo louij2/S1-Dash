@@ -32,6 +32,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         DataHub.init(this)
+        AdbHome.watch(this)
         LogSync.schedule(this)
         LogSync.kick(this)   // copies any finished logs to Documents/S1Dash/logs, and uploads if paired
         CalFlash.init(this)
@@ -357,6 +358,9 @@ class MainActivity : Activity() {
         }
         /** Status changes with times, newest last (#1061). */
         @JavascriptInterface fun connLog(): String = ConnLog.text()
+        @JavascriptInterface fun adbHomeState(): String = AdbHome.stateJson(this@MainActivity)
+        @JavascriptInterface fun adbHomeUseThis(): String = AdbHome.useThisWifi(this@MainActivity)
+        @JavascriptInterface fun adbHomeClear() = AdbHome.clearHomes(this@MainActivity)
 
         /** Your own car photo (start-up, Car menu): a data URL or "". */
         @JavascriptInterface fun carPhoto(): String = CarPhoto.dataUrl(this@MainActivity)
