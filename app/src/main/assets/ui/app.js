@@ -425,6 +425,9 @@
       adbHomeState: function () { return JSON.stringify({ granted: !/[?&]nogrant/.test(location.search), bgLocation: !/[?&]nogrant/.test(location.search), ssid: "HomeNet", homes: demoAdbHomes, status: settings.adbHome === "1" ? (demoAdbHomes.length ? "on: HomeNet" : "no home Wi-Fi set") : "off", adbWifi: settings.adbHome === "1" && demoAdbHomes.length > 0, pkg: "com.louij2.s1dash" }); },
       adbHomeUseThis: function () { demoAdbHomes = ["HomeNet"]; return "HomeNet"; },
       adbHomeClear: function () { demoAdbHomes = []; },
+      cfgExport: function () { setTimeout(function () { window.cfgDone("Saved: s1dash-settings-demo.json"); }, 300); },
+      cfgImport: function () { setTimeout(function () { window.cfgPreview(/[?&]badcfg/.test(location.search) ? { error: "not an S1 Dash settings file" } : { count: 64, changed: 3, skipped: 1, from: "2026-12-11T08:10:00+00:00", version: "0.1.41" }); }, 300); },
+      cfgApply: function () { return 64; },
       connLog: function () { return "21 Nov 10:00:01  sources started\n21 Nov 10:00:02  OpenHaldex: connected\n21 Nov 10:00:03  ECU: connected (SimosTools dongle)\n21 Nov 10:04:12  ECU: BLE link dropped (status 8: link timeout, the radio lost the dongle), asking again"; },
       calState: function () {
         var o = { state: cal.state, message: "", slots: cal.slots };
@@ -2056,6 +2059,14 @@
   // ---------- logs to s1-logs (#947): pairing, SimosTools folder, sync ----------
   var demoSmsPin = false;
   var demoAdbHomes = [];
+  // Settings file: the app says how saving went, and what an import would change before it does it.
+  window.cfgDone = function (msg) { var v = $("cfg-val"); if (v) v.textContent = msg; };
+  window.cfgPreview = function (r) {
+    if (!r || r.error) { openModal("Can't import that file", (r && r.error) || "unreadable", "", "", null); return; }
+    var when = r.from ? " from " + String(r.from).slice(0, 16).replace("T", " ") : "";
+    openModal("Import these settings?", r.count + " settings" + when + (r.version ? " (v" + r.version + ")" : "") + ": " + r.changed + " differ from now" +
+      (r.skipped ? ", " + r.skipped + " not used here" : "") + ". The PIN, pairing and picked folders stay as they are.", "", "Import", function () { B.cfgApply(); });
+  };
   var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
@@ -2767,6 +2778,8 @@
       (u ? wide('<div class="row" id="upd-row">S1 Dash ' + esc(/^\d/.test(B.version()) ? "v" + B.version() : B.version()) + '<span class="val" id="upd-val"></span><span class="btn" id="upd-btn">Check</span></div>') +
         link("upd-all", "All releases", "pick one to install") +
         toggle("updateCheck", "Look for updates", "every 6 h") + toggle("updateAuto", "Download them by themselves", "installing waits for you") : "") +
+      (typeof B.cfgExport === "function" ? wide('<div class="row" id="cfg-row"><span style="white-space:nowrap">Settings file</span><span class="val" id="cfg-val" style="padding-left:12px">every setting except the PIN and pairing</span>' +
+        '<span class="btn" id="cfg-export">Export…</span><span class="btn" id="cfg-import">Import…</span></div>') : "") +
       (typeof B.replayState === "function" ?
         wide(unitRow("demo", "Demo", [["0", "Off"], ["1", "Made-up"], ["2", "Replay a log"]])) +
         (settings.demo === "2" ? wide('<div class="row" id="rp-row">Replaying<span class="val" id="rp-set">' + esc(replayLine()) + '</span><span class="btn" id="rp-choose">Choose…</span></div>') : "")
@@ -2796,6 +2809,8 @@
     };
     if ($("br-pass")) $("br-pass").onchange = function () { B.setSetting("bridgePassword", this.value.trim()); };
     if ($("pick-cp")) $("pick-cp").onclick = pickApp;
+    if ($("cfg-export")) $("cfg-export").onclick = function (e) { e.stopPropagation(); B.cfgExport(); };
+    if ($("cfg-import")) $("cfg-import").onclick = function (e) { e.stopPropagation(); B.cfgImport(); };
     if ($("adb-wifi")) $("adb-wifi").onclick = function () {
       var a = parseOr("adbHomeState") || {}, homes = a.homes || [];
       if (a.ssid && homes.indexOf(a.ssid) < 0) { B.adbHomeUseThis(); renderSettings(); }

@@ -24,6 +24,7 @@ import org.json.JSONObject
  * [Bridge.snapshot] and calls the other bridge methods for actions.
  */
 class MainActivity : Activity() {
+    @Volatile private var pendingConfig: Map<String, String>? = null
     private lateinit var web: WebView
     private var probe: KeyProbe? = null
 
@@ -112,6 +113,24 @@ class MainActivity : Activity() {
             LogSync.setSimosFolder(this, uri)
             web.evaluateJavascript("window.logSyncChanged && window.logSyncChanged()", null)
         }
+        if (requestCode == SAVE_CONFIG && resultCode == RESULT_OK && uri != null) Thread({
+            val msg = try {
+                contentResolver.openOutputStream(uri, "wt")?.use { it.write(ConfigFile.export(DataHub.DEFAULTS.keys.associateWith { DataHub.setting(it) },
+                    BuildConfigInfo.version(this)).toString(2).toByteArray()) }
+                "Saved: " + (uri.lastPathSegment?.substringAfterLast('/') ?: "settings file")
+            } catch (e: Exception) { "Couldn't save: ${e.message ?: e.javaClass.simpleName}" }
+            runOnUiThread { web.evaluateJavascript("window.cfgDone && window.cfgDone(" + JSONObject.quote(msg) + ")", null) }
+        }, "cfg-save").start()
+        if (requestCode == PICK_CONFIG && resultCode == RESULT_OK && uri != null) Thread({
+            val out = try {
+                val text = contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: throw IllegalArgumentException("couldn't read the file")
+                if (text.length > 512_000) throw IllegalArgumentException("too big for a settings file")
+                val p = ConfigFile.parse(text, DataHub.DEFAULTS.keys, DataHub.DEFAULTS.keys.associateWith { DataHub.setting(it) })
+                pendingConfig = p.apply
+                JSONObject().put("count", p.apply.size).put("changed", p.changed.size).put("skipped", p.skipped).put("from", p.from).put("version", p.version)
+            } catch (e: Exception) { JSONObject().put("error", e.message ?: e.javaClass.simpleName) }
+            runOnUiThread { web.evaluateJavascript("window.cfgPreview && window.cfgPreview($out)", null) }
+        }, "cfg-read").start()
         if (requestCode == PICK_REPLAY && resultCode == RESULT_OK && uri != null) {
             Thread({ replayChanged(Replay.fromUri(this, uri)) }, "s1-replay-file").start()
         }
@@ -197,6 +216,22 @@ class MainActivity : Activity() {
     inner class Bridge {
         @JavascriptInterface fun snapshot(): String = DataHub.snapshot()
         @JavascriptInterface fun settings(): String = DataHub.settingsJson()
+        /** Settings file: save with Android's picker (Documents by default), read one back, apply after a yes. */
+        @JavascriptInterface fun cfgExport() = runOnUiThread {
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, ConfigFile.fileName())
+            try { @Suppress("DEPRECATION") startActivityForResult(i, SAVE_CONFIG) } catch (_: Exception) {}
+        }
+        @JavascriptInterface fun cfgImport() = runOnUiThread {
+            try { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), PICK_CONFIG) } catch (_: Exception) {}
+        }
+        @JavascriptInterface fun cfgApply(): Int {
+            val p = pendingConfig ?: return 0
+            pendingConfig = null
+            p.forEach { (k, v) -> if (DataHub.setting(k) != v) DataHub.setSetting(k, v) }
+            runOnUiThread { web.reload() }
+            return p.size
+        }
         @JavascriptInterface fun setSetting(key: String, value: String) = DataHub.setSetting(key, value)
         @JavascriptInterface fun version(): String = BuildConfigInfo.version(this@MainActivity)
 
@@ -421,6 +456,8 @@ private const val PICK_PHOTO = 90
 private const val PICK_SIMOS = 91
 private const val PICK_LOGDIR = 92
 private const val PICK_REPLAY = 93
+private const val SAVE_CONFIG = 94
+private const val PICK_CONFIG = 95
 private const val OWNER = "screen"
 
 object BuildConfigInfo {
