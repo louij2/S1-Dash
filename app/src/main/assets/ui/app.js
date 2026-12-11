@@ -142,7 +142,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -172,7 +172,7 @@
       });
       var swap = { fr: [2, 3, 0, 1], lr: [1, 0, 3, 2], x: [3, 2, 1, 0] }[settings.tpmsSwap] || [0, 1, 2, 3];
       var codes = ["FL", "FR", "RL", "RR"], names = ["front left", "front right", "rear left", "rear right"], alerts = [], ids = [];
-      var pu = settings.unitPressure;
+      var pu = settings.unitTyre || "psi";
       function P(k) { return pu === "psi" ? (k * 0.145038).toFixed(1) + " psi" : pu === "kPa" ? k.toFixed(0) + " kPa" : (k / 100).toFixed(2) + " bar"; }
       swap.forEach(function (ri, i) {
         var w = raw[ri], c = codes[i], tgt = i < 2 ? tf : tr, n = "Tyre " + names[i];
@@ -641,13 +641,18 @@
 
   // ---------- units: values arrive metric (bar, kPa, °C, km/h, Nm, kW); shown in the units chosen in Settings ----------
   function unitOf(kind) {
-    var d = { pressure: "bar", temp: "C", speed: "kmh", torque: "Nm", power: "PS" }[kind];
+    var d = { pressure: "bar", tyre: "psi", temp: "C", speed: "kmh", torque: "Nm", power: "PS" }[kind];
     return settings["unit" + kind.charAt(0).toUpperCase() + kind.slice(1)] || d;
   }
   /** [value, label, decimals] for x given in the metric unit src ("bar", "kPa", "°C", "km/h", "Nm"); dec = metric decimals. */
   function conv(src, x, dec) {
-    // Tyre pressures: kPa above the atmosphere (a gauge's reading), shown like boost in bar / psi / kPa.
-    if (src === "kPag") return conv("bar", x === undefined ? x : x / 100, dec);
+    // Tyre pressures: kPa above the atmosphere (a gauge's reading), in their own unit (psi by default, the UK norm; boost stays bar).
+    if (src === "kPag") {
+      var tu = unitOf("tyre"), no = x === undefined || x === null;
+      if (tu === "psi") return [no ? x : x * 0.145038, "psi", Math.max(dec - 1, 0)];
+      if (tu === "kPa") return [x, "kPa", Math.max(dec - 2, 0)];
+      return [no ? x : x / 100, "bar", dec];
+    }
     var p = unitOf("pressure");
     if (src === "bar" || src === "kPa") {
       var bar = src === "kPa" ? (x === undefined ? x : x / 100) : x;
@@ -1326,6 +1331,7 @@
     $("d-lock").textContent = ovp.forced >= 0 ? "forced · " + ovp.by : "lock " + num(v.hxLock, 0) + " %";
     var rear = document.querySelectorAll("#perf .rear"), op = v.hxLock !== undefined ? 0.25 + 0.75 * Math.min(100, v.hxLock) / 100 : 0.25;
     for (var i = 0; i < rear.length; i++) rear[i].setAttribute("opacity", op.toFixed(2));
+    renderPerfTyres();
     for (var ci = 0; ci < 4; ci++) {
       var c = CENTRE[centreKey(ci)];
       $("d-k" + (ci + 1)).textContent = c[0];
@@ -1563,6 +1569,35 @@
     if (ps.every(function (x) { return x === undefined; })) return "";
     var c = conv("kPag", 0, 1)[1];
     return ps.map(function (x) { var k = conv("kPag", x, 1); return num(k[0], k[2]); }).join(" ") + " " + c;
+  }
+  /** Each wheel's worst level, 0 / 1 (warn) / 2 (alarm), from its state and the live alerts (low, high, hot, leak). */
+  function tyreLevels() {
+    var v = snap.v, lv = TYRES.map(function (t) { var x = v["tpmsS" + t[0]]; return x === 1 || x === 2 ? x : 0; });
+    tyreAlerts().forEach(function (a) { if (a.wheel >= 0 && a.wheel < 4) lv[a.wheel] = Math.max(lv[a.wheel], a.level || 1); });
+    return lv;
+  }
+  /** The four pressures as a 2x2 square laid out like the car's corners (FL FR over RL RR); big adds each tyre's temperature. */
+  function tyreSquare(big) {
+    var v = snap.v;
+    if (TYRES.every(function (t) { return v["tpms" + t[0]] === undefined; })) return "";
+    var lv = tyreLevels();
+    return '<span class="tsq' + (big ? " big" : "") + '">' + TYRES.map(function (t, i) {
+      var k = conv("kPag", v["tpms" + t[0]], 1), tc = v["tpmsT" + t[0]];
+      return '<span class="tq ' + tyreState(lv[i]) + '"><i>' + t[0] + "</i>" + num(k[0], k[2]) +
+        (big && tc !== undefined ? "<small>" + num(T(tc), 0) + "°</small>" : "") + "</span>";
+    }).join("") + "</span>";
+  }
+  /** Pressures beside the wheels of the Performance car, coloured when a tyre is low, high or hot. */
+  function renderPerfTyres() {
+    var box = $("d-tyres"), sq = settings.perfTyres !== "0" && TYRES.some(function (t) { return snap.v["tpms" + t[0]] !== undefined; });
+    box.style.display = sq ? "" : "none";
+    if (!sq) return;
+    var lv = tyreLevels();
+    TYRES.forEach(function (t, i) {
+      var el = $("d-tp" + t[0]), k = conv("kPag", snap.v["tpms" + t[0]], 1);
+      el.textContent = num(k[0], k[2]);
+      el.className = "wp " + t[0].toLowerCase() + " " + tyreState(lv[i]);
+    });
   }
   function buildTyres() {
     var h = "";
@@ -1868,7 +1903,9 @@
       var a = angleOf(i), x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
       it.el.style.left = (x - 66).toFixed(0) + "px"; it.el.style.top = (y - 34).toFixed(0) + "px";
       it.el.className = "ritem" + (i === ringSel ? " sel" : "") + (it.key === "update" ? " upd" : "");
-      var v = it.row.querySelector(".val"); it.el.lastChild.textContent = it.key === "update" ? $("m-update-t").textContent.replace(/^Update /, "") : v ? v.textContent : "";
+      var v = it.row.querySelector(".val"), sq = it.key === "tyres" ? tyreSquare(false) : "";
+      if (sq) it.el.lastChild.innerHTML = sq;
+      else it.el.lastChild.textContent = it.key === "update" ? $("m-update-t").textContent.replace(/^Update /, "") : v ? v.textContent : "";
       if (i === ringSel) selA = a;
     });
     function pt(a) { return (cx + rx * Math.cos(a)).toFixed(1) + " " + (cy + ry * Math.sin(a)).toFixed(1); }
@@ -1877,7 +1914,9 @@
       '<path class="ptr" d="M' + pt(selA - 0.2) + " A" + rx + " " + ry + " 0 0 1 " + pt(selA + 0.2) + '"/>';
     var it = ringItems[ringSel], cap = $("ring-cap"), car = $("menu-car");
     cap.firstChild.textContent = it.label;
-    cap.lastChild.textContent = it.el.lastChild.textContent;
+    var bigSq = it.key === "tyres" ? tyreSquare(true) : "";
+    cap.className = "ring-cap" + (bigSq ? " sq" : "");   // the label beside the square: the space under the car is two lines high
+    if (bigSq) cap.lastChild.innerHTML = bigSq; else cap.lastChild.textContent = it.el.lastChild.textContent;
     car.style.width = carW + "px";
     var carTop = cy + 8 - (carH + 56) / 2;
     car.style.left = (cx - carW / 2) + "px"; car.style.top = carTop + "px";
@@ -2672,8 +2711,10 @@
   }
 
   // Expected-peak-boost buttons in the chosen pressure unit: [step shown, the same step in bar]. Stored in bar.
-  function boostSteps() {
-    var pu = unitOf("pressure"), s = pu === "psi" ? [1, 0.1] : pu === "kPa" ? [10, 1] : [0.1, 0.01], k = pu === "psi" ? 1 / 14.5038 : pu === "kPa" ? 0.01 : 1;
+  function boostSteps(kind) {
+    var pu = unitOf(kind || "pressure");
+    if (kind === "tyre" && pu === "psi") return [-1, -0.5, 0.5, 1].map(function (d) { return [d, +(d / 14.5038).toFixed(5)]; });
+    var s = pu === "psi" ? [1, 0.1] : pu === "kPa" ? [10, 1] : [0.1, 0.01], k = pu === "psi" ? 1 / 14.5038 : pu === "kPa" ? 0.01 : 1;
     return [-s[0], -s[1], s[1], s[0]].map(function (d) { return [d, +(d * k).toFixed(5)]; });
   }
 
@@ -2742,8 +2783,9 @@
       wide(unitRow("uiScale", "Screen size", [["100", "Auto fit"], ["90", "90 %"], ["80", "80 %"], ["70", "70 %"]])) +
       toggle("dtcIndicator", "Fault light in the header"));
 
-    cat("units", "Units", [settings.unitPressure, settings.unitTemp, settings.unitSpeed].map(function (u) { return UNITS_SHORT[u] || u; }).join(", "),
-      wide(unitRow("unitPressure", "Pressure", [["bar", "bar"], ["psi", "psi"], ["kPa", "kPa"]])) +
+    cat("units", "Units", [settings.unitPressure, (settings.unitTyre || "psi") + " tyres", settings.unitTemp, settings.unitSpeed].map(function (u) { return UNITS_SHORT[u] || u; }).join(", "),
+      wide(unitRow("unitPressure", "Boost & engine", [["bar", "bar"], ["psi", "psi"], ["kPa", "kPa"]])) +
+      wide(unitRow("unitTyre", "Tyres", [["psi", "psi"], ["bar", "bar"], ["kPa", "kPa"]])) +
       wide(unitRow("unitTemp", "Temperature", [["C", "°C"], ["F", "°F"]])) +
       wide(unitRow("unitSpeed", "Speed", [["kmh", "km/h"], ["mph", "mph"]])) +
       wide(unitRow("unitTorque", "Torque", [["Nm", "Nm"], ["lbft", "lb-ft"]])) +
@@ -2817,13 +2859,14 @@
     var tsrc = settings.tpmsSource || "off";
     function tyreTarget(key, label) {
       return '<div class="row wide">' + label + '<span class="val">' + fmt("kPag", parseFloat(settings[key]) || 0, 2) + "</span>" +
-        boostSteps().map(function (d) { return '<span class="btn" data-tstep="' + key + ":" + d[1] * 100 + '">' + (d[0] < 0 ? "−" : "+") + Math.abs(d[0]) + "</span>"; }).join("") + "</div>";
+        boostSteps("tyre").map(function (d) { return '<span class="btn" data-tstep="' + key + ":" + d[1] * 100 + '">' + (d[0] < 0 ? "−" : "+") + Math.abs(d[0]) + "</span>"; }).join("") + "</div>";
     }
     cat("tyres", "Tyres (TPMS)", tsrc === "off" ? (settings.demo === "1" ? "demo" : "off") : (s.tpms || "--"),
       wide(unitRow("tpmsSource", "Source", [["off", "Off"], ["usb", "USB receiver here"], ["link", "From the head unit"], ["sim", "Simulated"]])) +
       (tsrc === "usb" || tsrc === "sim" ? toggle("tpmsRelay", "Send to the dash", "over the Wi-Fi link") : "") +
       (tsrc === "usb" ? unitRow("tpmsBaud", "Baud", [["9600", "9600"], ["19200", "19200"], ["38400", "38400"], ["115200", "115k"]]) : "") +
       tyreTarget("tpmsFront", "Front, cold") + tyreTarget("tpmsRear", "Rear, cold") +
+      wide(toggle("perfTyres", "Pressures on the Performance car", "at each wheel, beside the Haldex lock")) +
       wide(unitRow("tpmsSwap", "Wheels", [["none", "As paired"], ["fr", "Front ↔ rear"], ["lr", "Left ↔ right"], ["x", "Crossed"]])) +
       wide(stat("st-tpms", "Status", s.tpms)) +
       (tsrc === "link" ? wide('<div class="row dim" style="font-size:15px;white-space:normal">Both units on the same Wi-Fi, with S1 Dash on the head unit set to “USB receiver here” and “Send to the dash”.</div>') : ""));
@@ -2968,7 +3011,9 @@
     var tst = document.querySelectorAll("#set-list [data-tstep]");
     for (i = 0; i < tst.length; i++) tst[i].onclick = function (e) {
       e.stopPropagation();
-      var a = this.getAttribute("data-tstep").split(":"), x = Math.max(100, Math.min(450, Math.round(((parseFloat(settings[a[0]]) || 0) + parseFloat(a[1])) * 10) / 10));
+      var a = this.getAttribute("data-tstep").split(":"), x = (parseFloat(settings[a[0]]) || 0) + parseFloat(a[1]);
+      if (unitOf("tyre") === "psi") x = Math.round(x * 0.145038 * 2) / 2 / 0.145038;   // whole and half psi, as a gauge reads
+      x = Math.max(100, Math.min(450, Math.round(x * 10) / 10));
       B.setSetting(a[0], String(x)); settings[a[0]] = String(x); renderSettings();
     };
     var steps = document.querySelectorAll("#set-list [data-step]");

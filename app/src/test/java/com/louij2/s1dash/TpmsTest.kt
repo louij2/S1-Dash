@@ -248,4 +248,11 @@ class TpmsChipListTest {
         val inXml = Regex("""vendor-id="(\d+)" product-id="(\d+)"""").findAll(xml).map { it.groupValues[1].toInt() to it.groupValues[2].toInt() }.toSet()
         org.junit.Assert.assertEquals(inXml, TpmsUsbSource.RECEIVER_CHIPS)
     }
+
+    @Test fun tyresHaveTheirOwnUnitPsiByDefault() {
+        // UK gauges read psi; boost and the other pressures stay in bar (#982).
+        assertEquals("psi", DataHub.DEFAULTS["unitTyre"])
+        assertEquals("bar", DataHub.DEFAULTS["unitPressure"])
+        assertEquals("1", DataHub.DEFAULTS["perfTyres"])
+    }
 }

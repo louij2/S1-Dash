@@ -58,6 +58,7 @@ object DataHub {
         "adbHomeWifi" to "",          // home Wi-Fi names, one per line
         "stayConnected" to "1",       // keep OpenHaldex and the dongle going behind CarPlay (#1061)
         "unitPressure" to "bar",      // bar | psi | kPa: what the screens show; logs stay metric
+        "unitTyre" to "psi",          // psi | bar | kPa: tyre pressures only (UK gauges read psi; boost stays in unitPressure)
         "unitTemp" to "C",            // C | F
         "unitSpeed" to "kmh",         // kmh | mph
         "unitTorque" to "Nm",         // Nm | lbft
@@ -109,6 +110,7 @@ object DataHub {
         "tpmsBaud" to "19200",        // the receiver's serial speed
         "tpmsFront" to "230",         // cold target pressures, kPa above the atmosphere (2.3 / 2.2 bar)
         "tpmsRear" to "220",
+        "perfTyres" to "1",           // the four pressures beside the wheels of the Performance screen's car
         "tpmsSwap" to "none",         // sensors moved round: none | fr (front-rear) | lr (left-right) | x (crossed)
         "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
         "demo" to "0",               // 0 off | 1 made-up readings | 2 replay a real log (#1301)

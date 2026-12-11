@@ -118,6 +118,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .dis .mode { font-size: 20px; font-weight: 600; text-align: center; letter-spacing: .02em; }
 .dis .modesub { text-align: center; font-size: 13px; color: #b9bcbf; margin-bottom: 2px; }
 .dis svg { display: block; margin: 0 auto 2px; }
+/* Tyre pressures beside the car's wheels (#982); the svg is 48x58, wheels at about 10-21 px (front) and 37-48 px (rear). */
+.dis .awdcar { position: relative; }
+.dis .wp { position: absolute; width: 30px; font-size: 13px; font-weight: 600; line-height: 14px; color: var(--text-dim); }
+.dis .wp.fl, .dis .wp.rl { left: 0; text-align: right; } .dis .wp.fr, .dis .wp.rr { right: 0; text-align: left; }
+.dis .wp.fl, .dis .wp.fr { top: 9px; } .dis .wp.rl, .dis .wp.rr { top: 36px; }
+.dis .wp.warn { color: var(--amber); } .dis .wp.alarm { color: #ff6b7d; }
 .dis .ln { display: flex; justify-content: space-between; border-top: 1px solid #f4f4f4; padding: 3px 0 2px; }
 .dis .ln span { color: #b9bcbf; }
 .dis .cbar { height: 5px; background: #222428; margin-bottom: 4px; position: relative; }
@@ -433,6 +439,20 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .ring-cap span { display: block; font-size: 16px; color: var(--text-dim); min-height: 20px; }
 .ritem.upd .ico { border-color: var(--amber); } .ritem.upd .lab, .ritem.upd .rv { color: var(--amber); }
 .ring-cap b { font-size: 24px; }
+/* Tyres as the car's four corners (#982): FL FR over RL RR, the low / high / hot one coloured. */
+.tsq { display: inline-grid; grid-template-columns: auto auto; column-gap: 10px; line-height: 15px; font-size: 13px; vertical-align: top; }
+.tsq .tq { white-space: nowrap; text-align: left; }
+.tsq .tq:nth-child(2n) { text-align: right; }
+.tsq i { font-style: normal; font-size: 10px; color: var(--text-faint); margin-right: 3px; }
+.tsq .tq.warn { color: var(--amber); } .tsq .tq.alarm { color: #ff6b7d; font-weight: 600; }
+.tsq .tq.warn i, .tsq .tq.alarm i { color: inherit; }
+.ring-cap .tsq { display: inline-grid; min-height: 0; color: var(--text-dim); }
+.ring-cap .tsq span, .ring-cap .tsq small { display: inline; font-size: inherit; min-height: 0; }
+.tsq.big { font-size: 17px; line-height: 20px; column-gap: 20px; }
+.ring-cap.sq { display: flex; justify-content: center; align-items: center; gap: 18px; }
+.ring-cap.sq b { display: inline; }
+.tsq.big i { font-size: 13px; margin-right: 5px; }
+.ring-cap .tsq.big small { font-size: 12px; color: var(--text-faint); margin-left: 5px; }
 
 /* Right-hand drive: the corner soft keys swap, so Back / Performance are on the driver's side */
 body.rhd .sk.bl { left: auto; right: 26px; padding-left: 0; padding-right: 20px; }

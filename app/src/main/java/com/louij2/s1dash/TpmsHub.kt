@@ -189,7 +189,7 @@ object TpmsHub {
         } catch (_: Exception) {}
     }
 
-    fun fmtP(kPa: Double): String = when (DataHub.setting("unitPressure")) {
+    fun fmtP(kPa: Double): String = when (DataHub.setting("unitTyre")) {
         "psi" -> "%.1f psi".format(kPa * 0.145038)
         "kPa" -> "%.0f kPa".format(kPa)
         else -> "%.2f bar".format(kPa / 100)
