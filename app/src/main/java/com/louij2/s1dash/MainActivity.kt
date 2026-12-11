@@ -34,6 +34,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         DataHub.init(this)
         AdbHome.watch(this)
+        FaultScan.init(this)
         LogSync.schedule(this)
         LogSync.kick(this)   // copies any finished logs to Documents/S1Dash/logs, and uploads if paired
         CalFlash.init(this)
@@ -253,6 +254,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun ecuDtcs(): String = DataHub.ecuDtcJson
         @JavascriptInterface fun ecuDtcRead() { DataHub.ecu()?.readDtcs() }
         @JavascriptInterface fun ecuDtcClear() { DataHub.ecu()?.clearDtcs() }
+        // Fault memory for every module (#1330): the ECU thread does the work; no ECU link = nothing to ask.
+        @JavascriptInterface fun faultState(): String = FaultScan.stateJson()
+        @JavascriptInterface fun faultScan(): Boolean = DataHub.ecu()?.faultScan() ?: false
+        @JavascriptInterface fun faultProbe(sweep: Boolean): Boolean = DataHub.ecu()?.faultProbe(sweep) ?: false
+        @JavascriptInterface fun faultClear(which: String): Boolean = DataHub.ecu()?.faultClear(which) ?: false
 
         @JavascriptInterface fun logStart() = DataHub.Logger.start()
         @JavascriptInterface fun logStop() = DataHub.Logger.stop()

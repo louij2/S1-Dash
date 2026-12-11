@@ -213,6 +213,7 @@ object LogSync {
             mirror(ctx)
             if (!configured(ctx)) return Outcome.STOP
             if (!internet(ctx)) { say(ctx, "waiting for internet"); return Outcome.RETRY }
+            FaultScan.send(ctx)   // fault scans and clears (#1330), small, before the logs
             val items = pending(ctx)
             if (items.isEmpty()) { say(ctx, "all sent"); return Outcome.DONE }
             val p = prefs(ctx)

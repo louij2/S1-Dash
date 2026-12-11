@@ -142,7 +142,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", unitPressure: "bar", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -409,6 +409,10 @@
       ohRestore: function () { demoRestore = "Restored ✓"; demoCfg = ""; },
       ecuDtcs: function () { return JSON.stringify({ state: "done", dtcs: [{ code: "P3019-00", active: false, confirmed: true }, { code: "U0155-00", active: false, confirmed: true }] }); },
       ecuDtcRead: function () {}, ecuDtcClear: function () {},
+      faultState: function () { return JSON.stringify(demoFaults()); },
+      faultScan: function () { demoFault.busy = "scan"; setTimeout(function () { demoFault.busy = ""; demoFault.at = Date.now(); }, 2500); return true; },
+      faultProbe: function () { demoFault.busy = "probe"; setTimeout(function () { demoFault.busy = ""; }, 2500); return true; },
+      faultClear: function (w) { demoFault.cleared[w] = true; return true; },
       logStart: function () { logging = true; }, logStop: function () { logging = false; },
       logInfo: function () { return JSON.stringify({ active: logging, sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
       pairedDevices: function () { return JSON.stringify([{ name: "OBDII", mac: "00:1D:A5:68:98:8A" }, { name: "BLE_TO_ISOTP20", mac: "24:0A:C4:11:22:33" }]); },
@@ -1065,9 +1069,9 @@
   }
 
   function dtcTotal() {
-    var a = snap.v.dtcEcu, b = snap.v.dtcHaldex;
-    if (a === undefined && b === undefined) return null;
-    return (a || 0) + (b || 0);
+    var a = snap.v.dtcEcu, b = snap.v.dtcHaldex, c = snap.v.dtcCrit;   // dtcCrit: ABS, airbag, Haldex, cluster (#1330)
+    if (a === undefined && b === undefined && c === undefined) return null;
+    return (a || 0) + (b || 0) + (c || 0);
   }
 
   var DTC_ICON = '<svg width="22" height="16" viewBox="0 0 22 16"><path d="M3 5h2V3h7v2h3l2 2h2v-2h2v7h-2v-2h-2v4h-4l-2 2H6l-1-2H3v-3H1v-3h2z" fill="none" stroke="#f0a81c" stroke-width="1.5" stroke-linejoin="round"/></svg>';
@@ -1289,6 +1293,7 @@
   function batState(x) { return x === undefined ? "" : x > 15 || x < 11.8 ? "alarm" : x > 14.8 || x < 12.2 ? "warn" : ""; }
   function batAlert() { try { return snap.s.bmAlert ? JSON.parse(snap.s.bmAlert) : null; } catch (e) { return null; } }
   function disMessage(v, s) {
+    if (s.faultAlert && Date.now() - (+s.faultAlertAt || 0) < 15 * 60000) return ["alarm", esc(s.faultAlert.split(":")[0]) + "<br>new fault"];
     var ba = batAlert();
     if (ba) return [ba.level >= 2 ? "alarm" : "warn", esc(ba.text.split(":")[0]) + "<br>" + esc((ba.text.split(":")[1] || "").trim().split(",")[0])];
     var ta = tyreAlerts()[0];
@@ -2068,6 +2073,23 @@
     openModal("Import these settings?", r.count + " settings" + when + (r.version ? " (v" + r.version + ")" : "") + ": " + r.changed + " differ from now" +
       (r.skipped ? ", " + r.skipped + " not used here" : "") + ". The PIN, pairing and picked folders stay as they are.", "", "Import", function () { B.cfgApply(); });
   };
+  // Fault memory demo (#1330): made-up codes in a few modules
+  var demoFault = { busy: "", at: Date.now() - 3 * 3600e3, cleared: {} };
+  function demoFaults() {
+    var M = [["01", "Engine", 1, 1], ["03", "ABS / ESC", 1, 1], ["05", "Access / start", 0, 1], ["08", "Climate", 0, 1], ["10", "Parking aid", 0, 1], ["15", "Airbag", 1, 1],
+      ["16", "Steering column", 0, 1], ["17", "Instruments", 1, 1], ["20", "High beam assist", 0, 1], ["22", "All-wheel drive", 1, 1], ["25", "Immobiliser", 0, 1],
+      ["2B", "Steering column lock", 0, 1], ["44", "Power steering", 0, 1], ["55", "Headlight range", 0, 1], ["09", "Body control", 0, 0], ["19", "Gateway", 0, 0],
+      ["42", "Driver's door", 0, 0], ["47", "Sound system", 0, 0], ["52", "Passenger door", 0, 0], ["5F", "MMI", 0, 0], ["62", "Rear left door", 0, 0], ["72", "Rear right door", 0, 0]];
+    var codes = { "01": [["P3019-00", 0, 1], ["U0155-00", 0, 1]], "03": [["C0040-00", 0, 1]], "44": [["U0415-00", 1, 1]], "55": [["B10A3-11", 0, 0]] };
+    var busy = demoFault.busy;
+    return { busy: busy, progress: busy === "scan" ? "03 ABS / ESC (2/14)" : busy === "probe" ? "asking 713 for 03 (2/13)" : "", notice: "", at: demoFault.at, probe: "",
+      modules: M.map(function (m) {
+        var c = demoFault.cleared[m[0]] || demoFault.cleared.all ? [] : (codes[m[0]] || []);
+        return { addr: m[0], name: m[1], critical: !!m[2], uds: !!m[3], id: "", state: !m[3] ? "vcds" : m[0] === "20" ? "notfound" : c.length ? "faults" : "ok",
+          count: !m[3] || m[0] === "20" ? -1 : c.length, at: demoFault.at, msg: "",
+          dtcs: c.map(function (d) { return { code: d[0], active: !!d[1], confirmed: !!d[2] }; }) };
+      }) };
+  }
   var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
@@ -2358,7 +2380,7 @@
   }
 
   // Fault memory: engine (via the ECU dongle) and Haldex (via OpenHaldex).
-  var faultGroup = "ecu";
+  var faultGroup = "01";
   function codeRows(json) {
     var o = {};
     try { o = JSON.parse(json); } catch (e) {}
@@ -2370,21 +2392,103 @@
       return '<div class="row">' + d.code + '<span class="val">' + (d.active ? "active" : d.confirmed ? "stored" : "pending") + "</span></div>";
     }).join("");
   }
-  function renderFaults() {
-    var v = snap.v;
-    var h = '<div class="row head' + (faultGroup === "ecu" ? " sel" : "") + '" data-group="ecu">01 Engine electronics<span class="badge' + (v.dtcEcu ? " warn" : "") + '">' + num(v.dtcEcu, 0) + "</span></div>" +
-      codeRows(B.ecuDtcs()) +
-      '<div class="row head' + (faultGroup === "hx" ? " sel" : "") + '" data-group="hx">22 All-wheel drive · via OpenHaldex<span class="badge' + (v.dtcHaldex ? " warn" : "") + '">' + num(v.dtcHaldex, 0) + "</span></div>" +
-      codeRows(B.haldexDtcs());
-    $("fault-list").innerHTML = h;
-    var heads = document.querySelectorAll("#fault-list .head");
-    for (var i = 0; i < heads.length; i++) heads[i].onclick = function () { faultGroup = this.getAttribute("data-group"); renderFaults(); };
+  // Fault memory (#1330): every module the bridge reaches through the gateway, like a VCDS auto-scan.
+  // 22 is also readable through OpenHaldex (its own group). Old KWP modules are listed as VCDS only.
+  function faultState() { try { return typeof B.faultState === "function" ? JSON.parse(B.faultState()) : null; } catch (e) { return null; } }
+  var FAULT_BUSY = { scan: "Scanning", probe: "Finding modules", clear: "Clearing" };
+  function faultBadge(m) {
+    if (m.count > 0) return m.count;
+    if (m.count === 0) return "0";
+    return { unknown: "find", notfound: "—", noreply: "no reply", refused: "refused" }[m.state] || "—";
   }
-  $("f-read").onclick = function () { if (faultGroup === "ecu") B.ecuDtcRead(); else B.haldexDtcRead(); setTimeout(renderFaults, 300); };
+  function faultCodes(m) {
+    var h = (m.dtcs || []).map(function (d) {
+      return '<div class="row">' + esc(d.code) + '<span class="val">' + (d.active ? "active" : d.confirmed ? "stored" : "intermittent") + "</span></div>";
+    }).join("");
+    if (!h) h = '<div class="row dim">' + (m.count === 0 ? "No fault codes" : m.state === "unknown" ? "Not found yet: Find… looks for it" :
+      m.state === "notfound" ? "Didn't answer: VCDS reaches it, S1 Dash may not" : !m.at ? "Not scanned yet" : esc(m.msg || "No codes read")) + "</div>";
+    else if (m.msg) h += '<div class="row dim">' + esc(m.msg) + "</div>";
+    return h;
+  }
+  function renderFaults() {
+    var v = snap.v, fs = faultState();
+    if (!fs) {   // an older bridge: engine and OpenHaldex only
+      $("fault-list").innerHTML = '<div class="row head' + (faultGroup === "01" ? " sel" : "") + '" data-group="01">01 Engine electronics<span class="badge' + (v.dtcEcu ? " warn" : "") + '">' + num(v.dtcEcu, 0) + "</span></div>" +
+        (faultGroup === "01" ? codeRows(B.ecuDtcs()) : "") + hxGroup(v);
+    } else {
+      var pick = (settings.faultMods || "").split(",").filter(Boolean);
+      var line = fs.busy ? (FAULT_BUSY[fs.busy] || fs.busy) + (fs.progress ? ": " + fs.progress : "…") :
+        fs.notice || (fs.at ? "last scan " + ago((Date.now() - fs.at) / 1000) : "not scanned yet");
+      var h = '<div class="row" id="f-top">Modules<span class="val' + (fs.notice && !fs.busy ? " warn" : "") + '">' + esc(line) + '</span>' +
+        '<span class="btn" id="f-pick">Choose…</span><span class="btn" id="f-probe">Find…</span></div>';
+      fs.modules.forEach(function (m) {
+        if (!m.uds || (pick.length && pick.indexOf(m.addr) < 0)) return;
+        h += '<div class="row head' + (faultGroup === m.addr ? " sel" : "") + '" data-group="' + m.addr + '">' + m.addr + " " + esc(m.name) +
+          (m.critical ? '<span class="sub">watched</span>' : "") +
+          '<span class="badge' + (m.count > 0 ? " warn" : "") + '">' + faultBadge(m) + "</span></div>";
+        if (faultGroup === m.addr) h += faultCodes(m);
+      });
+      h += hxGroup(v);
+      var old = fs.modules.filter(function (m) { return !m.uds; }).map(function (m) { return m.addr + " " + m.name; });
+      h += '<div class="row dim" style="font-size:15px;white-space:normal">VCDS only (older protocol the bridge can\'t speak): ' + esc(old.join(", ")) + "</div>";
+      $("fault-list").innerHTML = h;
+      $("f-pick").onclick = faultPick;
+      $("f-probe").onclick = faultProbeAsk;
+    }
+    var heads = document.querySelectorAll("#fault-list .head");
+    for (var i = 0; i < heads.length; i++) heads[i].onclick = function () { var g = this.getAttribute("data-group"); faultGroup = faultGroup === g ? "" : g; renderFaults(); };
+  }
+  function hxGroup(v) {
+    return '<div class="row head' + (faultGroup === "hx" ? " sel" : "") + '" data-group="hx">22 All-wheel drive · via OpenHaldex<span class="badge' + (v.dtcHaldex ? " warn" : "") + '">' + num(v.dtcHaldex, 0) + "</span></div>" +
+      (faultGroup === "hx" ? codeRows(B.haldexDtcs()) : "");
+  }
+  function faultPick() {
+    var fs = faultState(), pick = (settings.faultMods || "").split(",").filter(Boolean);
+    var mods = fs.modules.filter(function (m) { return m.uds; });
+    var on = {}; mods.forEach(function (m) { on[m.addr] = !pick.length || pick.indexOf(m.addr) >= 0; });
+    function list() {
+      return mods.map(function (m) { return '<div class="row" data-fpick="' + m.addr + '"><span class="box' + (on[m.addr] ? " on" : "") + '"></span>' + m.addr + " " + esc(m.name) + "</div>"; }).join("");
+    }
+    openModal("Modules to scan", "Scan reads these, one at a time. The watched ones are also counted while driving.", list(), "Save", function () {
+      var sel = mods.filter(function (m) { return on[m.addr]; }).map(function (m) { return m.addr; });
+      var v = sel.length === mods.length ? "" : sel.join(",");
+      B.setSetting("faultMods", v); settings.faultMods = v; renderFaults();
+    });
+    $("m-list").onclick = function (e) {
+      var r = e.target.closest && e.target.closest("[data-fpick]");
+      if (!r) return;
+      var a = r.getAttribute("data-fpick"); on[a] = !on[a]; $("m-list").innerHTML = list();
+    };
+  }
+  function faultProbeAsk() {
+    openModal("Find the modules", "Ignition on, car parked. S1 Dash asks each module for its name and reads nothing else: about a minute. Needs the SimosTools bridge.",
+      '<div class="row" id="f-sweep">Also try every other address (about 2 min)<span class="chev">›</span></div>', "Find", function () { faultGo(B.faultProbe(false)); });
+    $("f-sweep").onclick = function () { closeModal(); faultGo(B.faultProbe(true)); };
+  }
+  function faultGo(ok) {
+    if (ok === false) openModal("No ECU link", "Fault memory talks to the car through the ECU adapter: set one up in Settings › Engine ECU.", "", null, null);
+    setTimeout(renderFaults, 300);
+  }
+  $("f-read").onclick = function () {
+    if (faultGroup === "hx") { B.haldexDtcRead(); setTimeout(renderFaults, 300); return; }
+    if (typeof B.faultScan === "function") faultGo(B.faultScan()); else { B.ecuDtcRead(); setTimeout(renderFaults, 300); }
+  };
   $("f-clear").onclick = function () {
-    var name = faultGroup === "ecu" ? "engine" : "Haldex";
-    openModal("Clear " + name + " fault codes?", "Car stationary, engine off or idling. Codes for faults that are still there will come back.", "", "Clear",
-      function () { if (faultGroup === "ecu") B.ecuDtcClear(); else B.haldexDtcClear(); setTimeout(renderFaults, 500); });
+    var fs = faultState();
+    if (faultGroup === "hx" || !fs) {
+      var hx = faultGroup === "hx";
+      openModal("Clear " + (hx ? "Haldex" : "engine") + " fault codes?", "Car stationary, engine off or idling. Codes for faults that are still there will come back.", "", "Clear",
+        function () { if (hx) B.haldexDtcClear(); else B.ecuDtcClear(); setTimeout(renderFaults, 500); });
+      return;
+    }
+    var m = fs.modules.filter(function (x) { return x.addr === faultGroup && x.uds; })[0];
+    var text = "Only with the car stopped (0 km/h, engine off or idling). This erases the stored codes; faults that are still there come back. Nothing else is changed.";
+    openModal(m ? "Clear " + m.addr + " " + m.name + "?" : "Clear fault codes?", m ? (m.dtcs || []).map(function (d) { return d.code; }).join(", ") + (m.dtcs && m.dtcs.length ? ". " : "") + text : text,
+      '<div class="row" id="f-clear-all">Clear every module ticked for scanning<span class="chev">›</span></div>', m ? "Clear" : null,
+      m ? function () { faultGo(B.faultClear(m.addr)); } : null);
+    $("f-clear-all").onclick = function () {
+      openModal("Clear every ticked module?", text, "", "Clear all", function () { faultGo(B.faultClear("all")); });
+    };
   };
 
   // Logger
