@@ -91,6 +91,7 @@ object DataHub {
         "updateAuto" to "1",          // and download it in the background (installing always takes a tap)
         "trackCar" to "0",
         "smsEnabled" to "0",          // answer WHERE/STATUS texts from the listed numbers with the PIN (#1263); off unless switched on
+        "faultMods" to "",            // modules Fault memory scans, comma separated VCDS addresses; empty = every one it can reach (#1330)
         "smsNumbers" to "",           // the numbers allowed to text the car, comma separated (the PIN is kept apart, hashed)            // send where the car is to the paired s1-logs server (#1263); off unless switched on
         "parkWebhook" to "",          // Home Assistant webhook for where the car was parked; blank = this device only
         "carPaint" to "sepang",       // your S1's paint, for the start-up and the menu car
@@ -192,7 +193,9 @@ object DataHub {
 
     fun holdLonger(keys: List<String>, ms: Long) { for (k in keys) sourceHolds[k] = ms }
 
-    private fun holdFor(key: String) = holds[key] ?: sourceHolds[key] ?: STALE_MS
+    private fun holdFor(key: String) = holds[key] ?: sourceHolds[key] ?: COUNT_HOLDS[key] ?: STALE_MS
+    /** Fault counts are read every 30-60 s, not every cycle: keep them until the next read is well overdue (#1330). */
+    private val COUNT_HOLDS = mapOf("dtcEcu" to 150_000L, "dtcCrit" to 300_000L)
 
     private fun fresh(key: String): Double? {
         val t = stamps[key] ?: return null

@@ -145,16 +145,24 @@ class IsoTpBleTransport(
         framer.feed(chunk).forEach { replies.offer(it) }
     }
 
-    @Suppress("DEPRECATION")
-    override fun request(req: ByteArray, timeoutMs: Long, singleFrame: Boolean): ByteArray? {
+    override fun request(req: ByteArray, timeoutMs: Long, singleFrame: Boolean): ByteArray? =
+        exchange(TX_ID, RX_ID, req, timeoutMs, MIN_WAIT_MS)
+
+    /** The bridge's request header carries both CAN ids, so it can ask any module the gateway passes on (#1330). */
+    override val canAddress: Boolean get() = true
+
+    override fun requestTo(txId: Int, rxId: Int, req: ByteArray, timeoutMs: Long, minWaitMs: Long): ByteArray? =
+        exchange(txId, rxId, req, timeoutMs, minWaitMs)
+
+    private fun exchange(txId: Int, rxId: Int, req: ByteArray, timeoutMs: Long, minWaitMs: Long): ByteArray? {
         if (gatt == null || tx == null) return null
         if (linkDown) return null // keep the drop reason for the status line
         replies.clear()
         framer.reset()
         why = ""
-        val sent = write(BridgeFramer.packet(req, RX_ID, TX_ID))
+        val sent = write(BridgeFramer.packet(req, rxId, txId))
         if (!sent) { why = "bridge refused the request (BLE write failed)"; return null }
-        val wait = maxOf(timeoutMs, MIN_WAIT_MS)
+        val wait = maxOf(timeoutMs, minWaitMs)
         var deadline = System.currentTimeMillis() + wait
         var other: ByteArray? = null
         while (true) {

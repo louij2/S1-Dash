@@ -14,6 +14,10 @@ interface UdsTransport {
     /** Why [open] failed, if it knows. */
     val lastError: String get() = ""
     fun request(req: ByteArray, timeoutMs: Long = 600, singleFrame: Boolean = false): ByteArray?
+    /** Whether [requestTo] can reach other modules (through the gateway) by CAN id. */
+    val canAddress: Boolean get() = false
+    /** One UDS request to another module: [txId] is its request id, [rxId] its reply id (#1330). */
+    fun requestTo(txId: Int, rxId: Int, req: ByteArray, timeoutMs: Long = 1500, minWaitMs: Long = 1000): ByteArray? = null
     fun close()
 }
 
@@ -79,6 +83,11 @@ class EcuPoller(
     }
 
     fun readDtcs() = commands.offer { t -> readDtcList(t) }
+
+    /** Fault memory for every module (#1330), run on this thread because it owns the bridge. */
+    fun faultScan() = commands.offer { t -> FaultScan.scan(t) }
+    fun faultProbe(sweep: Boolean) = commands.offer { t -> FaultScan.probe(t, sweep) }
+    fun faultClear(which: String) = commands.offer { t -> FaultScan.clear(t, which) }
 
     /** The ECU's software number and flash record, for the checks around a flash. Multi-frame, so ELM adapters may not manage them. */
     fun readIdentity() = commands.offer { t ->
@@ -188,6 +197,8 @@ class EcuPoller(
                     lastDtcCount = System.currentTimeMillis()
                     readDtcCount(t)
                 }
+                // the critical modules' fault counts, one module a minute, only once the engine has run a while (#767)
+                if (guard.warm && !DataHub.logHot()) FaultScan.watch(t, System.currentTimeMillis())
             } catch (_: InterruptedException) {
                 break
             } catch (e: Exception) {
