@@ -120,6 +120,21 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+        <!-- #1307: "ADB on" in the apps list: one tap turns Wireless debugging on. No screen; a toast says what happened. -->
+        <activity
+            android:name=".AdbOnActivity"
+            android:exported="true"
+            android:label="ADB on"
+            android:icon="@drawable/ic_adb_on"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <!-- #1307: after a restart, look for the home Wi-Fi (only if that switch is on) -->
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

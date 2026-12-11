@@ -73,6 +73,19 @@ object AdbHome {
         }
     }
 
+    /** The "ADB on" shortcut: on now, any Wi-Fi, someone's choice. Not marked as ours, so leaving home keeps it. */
+    @Synchronized fun turnOnNow(ctx: Context): String {
+        if (!granted(ctx)) return "ADB on: grant WRITE_SECURE_SETTINGS once over ADB first"
+        val cr = ctx.contentResolver
+        return try {
+            if (Settings.Global.getInt(cr, "adb_enabled", 0) == 0) Settings.Global.putInt(cr, "adb_enabled", 1)
+            Settings.Global.putInt(cr, ADB_WIFI, 1)
+            prefs(ctx).edit().putBoolean(WE_ON, false).apply()
+            val line = "Wireless debugging on" + (ssid(ctx)?.let { " (Wi-Fi $it)" } ?: "")
+            ConnLog.add("ADB at home: $line, from the shortcut"); say(prefs(ctx), "$line, from the shortcut")
+        } catch (e: SecurityException) { "Android refused: ${e.message ?: "no permission"}" }
+    }
+
     @Synchronized fun apply(ctx: Context, why: String): String {
         val p = prefs(ctx)
         val cr = ctx.contentResolver
