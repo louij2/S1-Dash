@@ -1877,7 +1877,8 @@
   /** Places the items on an ellipse round the car (wider screens get a wider ring), highlights the selected one. */
   function renderRing() {
     if (!ringMode()) return;
-    if (ringSigOf(ringRows()) !== ringSig) { buildRing(); return; }
+    // The setting and the page's look must agree: rebuild if the rows changed or the page isn't drawn as the ring.
+    if (ringSigOf(ringRows()) !== ringSig || !/\bringmenu\b/.test($("menu").className)) { buildRing(); return; }
     if (!ringItems.length) return;
     var top = 64, bottom = H - 46, n = ringItems.length, cx = W / 2, cy = (top + bottom) / 2 + 2;
     var rx = Math.min(W / 2 - 70, 330 + Math.max(0, W - 800) * 0.35), ry = (bottom - top) / 2 - 40;
@@ -3248,7 +3249,12 @@
   })();
   setTimeout(buildRing, 0);
   // Screenshot test: ?fromring draws the ring first, then switches to Classic the way Settings does (the car once stayed where the ring put it).
-  if (/[?&]fromring/.test(location.search)) setTimeout(function () { settings.menuStyle = "ring"; buildRing(); renderRing(); settings.menuStyle = "tiles"; buildRing(); }, 50);
+  // It then puts a stale ring placement back on the car, which Classic's CSS must override, and notes where the car ended up.
+  if (/[?&]fromring/.test(location.search)) setTimeout(function () {
+    settings.menuStyle = "ring"; buildRing(); renderRing(); settings.menuStyle = "tiles"; buildRing();
+    var c = $("menu-car"); c.style.left = "300px"; c.style.top = "170px"; c.style.width = "210px";
+    setTimeout(function () { document.body.setAttribute("data-carx", (c.getBoundingClientRect().left / window.innerWidth).toFixed(2)); }, 50);
+  }, 50);
   applySide();
   buildEngine();
   $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };
