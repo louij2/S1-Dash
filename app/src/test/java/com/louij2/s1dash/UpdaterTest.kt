@@ -46,4 +46,15 @@ class UpdaterTest {
         assertNull(Updater.parseRelease(rel(asset = "S1-Dash.zip")))
         assertNull(Updater.parseRelease(rel(digest = null))!!.sha256)
     }
+
+    @Test fun picksTheS1DashApkByNameAmongOthers() {
+        // #1334: one release may carry a DashDeck APK as well; the order of the assets mustn't matter.
+        fun two(first: String, second: String) = """{"tag_name":"v0.2.0","draft":false,"prerelease":false,"body":"",
+            "assets":[{"name":"$first","browser_download_url":"https://x/$first","size":1},
+                      {"name":"$second","browser_download_url":"https://x/$second","size":2}]}"""
+        assertEquals("https://x/S1-Dash-0.2.0.apk", Updater.parseRelease(org.json.JSONObject(two("DashDeck-0.2.0.apk", "S1-Dash-0.2.0.apk")))!!.url)
+        assertEquals("https://x/S1-Dash-0.2.0.apk", Updater.parseRelease(org.json.JSONObject(two("S1-Dash-0.2.0.apk", "DashDeck-0.2.0.apk")))!!.url)
+        assertNull(Updater.parseRelease(org.json.JSONObject(two("DashDeck-0.2.0.apk", "notes.txt"))))   // no S1 Dash APK: not an update for us
+        assertNull(Updater.parseRelease(org.json.JSONObject(two("app-release.apk", "S1-Dash.zip"))))
+    }
 }

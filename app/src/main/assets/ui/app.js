@@ -1845,7 +1845,8 @@
     menu.className = menu.className.replace(/\s*ringmenu\b/, "") + (on ? " ringmenu" : "");
     // In the ring the car in the middle goes back to Performance (in Classic it opens All-wheel drive).
     $("menu-car").setAttribute("data-go", on ? "perf" : "awd");
-    if (!on) return;
+    // The ring sizes and places the car inline; Classic lays it out in CSS, so those have to go or the car lands on the tiles.
+    if (!on) { var mc = $("menu-car").style; mc.width = mc.left = mc.top = ""; return; }
     if (!$("menu-ring")) {
       var r = document.createElement("div"); r.id = "menu-ring"; r.className = "ring";
       r.innerHTML = '<svg class="track"></svg><div class="ring-cap" id="ring-cap"><b></b><span></span></div>';
@@ -3246,6 +3247,8 @@
     for (var i = 0; i < ls.length; i++) if (!ls[i].classList.contains("mgrid")) pager(ls[i]);
   })();
   setTimeout(buildRing, 0);
+  // Screenshot test: ?fromring draws the ring first, then switches to Classic the way Settings does (the car once stayed where the ring put it).
+  if (/[?&]fromring/.test(location.search)) setTimeout(function () { settings.menuStyle = "ring"; buildRing(); renderRing(); settings.menuStyle = "tiles"; buildRing(); }, 50);
   applySide();
   buildEngine();
   $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };

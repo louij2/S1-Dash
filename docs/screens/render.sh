@@ -30,6 +30,11 @@ shot perf-lhd.png       800,480   "screen=perf&lhd"
 shot replay.png         800,480   "screen=perf&replay=../../../../../docs/screens/replay-log.csv&rpos=19"
 shot menu-ring.png      800,480   "screen=menu&ring&ringSel=tyres"
 shot menu-tiles.png     800,480   "screen=menu"
+shot menu-tiles-wide.png 1012,480 "screen=menu&fromring"   # a phone in landscape (2.1:1), after switching from the ring
+# Classic after the ring must not keep the ring's inline car placement (12-12: the car sat on the tiles).
+"$chrome" --no-sandbox --disable-gpu --allow-file-access-from-files --window-size=1012,480 --virtual-time-budget=6000 \
+  --dump-dom "$ui?still&screen=menu&fromring" 2>/dev/null | grep -o '<div[^>]*id="menu-car"[^>]*>' | grep -q 'left:' &&
+  { echo "Classic menu: the car kept the ring's position" >&2; exit 1; }
 shot engine.png         1024,600  "screen=engine&$log"
 shot awd.png            800,480   "screen=awd"
 shot chrono.png         800,480   "screen=sport"
