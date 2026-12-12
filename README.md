@@ -81,7 +81,7 @@ real SimosTools log (a third-gear pull, engine readings only); everything else i
 |---|---|---|
 | ![](docs/screens/set-sms.png) | ![](docs/screens/set-controls.png) | ![](docs/screens/set-system.png) |
 
-[Units](docs/screens/set-units.png). [Tablet, 16:10](docs/screens/perf-tablet.png). Portrait screens stack the full engine data set under the dials:
+[Units](docs/screens/set-units.png). [Classic menu on a phone in landscape, 2.1:1](docs/screens/menu-tiles-wide.png). [Tablet, 16:10](docs/screens/perf-tablet.png). Portrait screens stack the full engine data set under the dials:
 [A1 quattro theme, 1080×1920](docs/screens/perf-portrait.png). Themes: **S1 cluster**, **A1 quattro**, **MMI black**.
 Only the Performance screen has its own wide layout; the other screens keep their 800×480 layout, scaled to fit.
 

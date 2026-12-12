@@ -71,12 +71,15 @@ object Updater {
         }
     }.joinToString("\n")
 
+    /** This app's APK by name: a release can carry other APKs (a generic DashDeck build, #1334), which must never install over S1 Dash. */
+    val APK_NAME = Regex("""S1-Dash-[0-9][^/]*\.apk""")
+
     fun parseRelease(o: JSONObject): Release? {
         if (o.optBoolean("draft") || o.optBoolean("prerelease")) return null
         val assets = o.optJSONArray("assets") ?: return null
         for (i in 0 until assets.length()) {
             val a = assets.getJSONObject(i)
-            if (!a.optString("name").endsWith(".apk")) continue
+            if (!APK_NAME.matches(a.optString("name"))) continue
             val digest = a.optString("digest", "").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:")
             return Release(o.optString("tag_name").removePrefix("v"), cleanNotes(o.optString("body", "")),
                 a.getString("browser_download_url"), a.optLong("size"), digest, o.optString("published_at", "").take(10))
