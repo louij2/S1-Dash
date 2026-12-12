@@ -31,10 +31,13 @@ shot replay.png         800,480   "screen=perf&replay=../../../../../docs/screen
 shot menu-ring.png      800,480   "screen=menu&ring&ringSel=tyres"
 shot menu-tiles.png     800,480   "screen=menu"
 shot menu-tiles-wide.png 1012,480 "screen=menu&fromring"   # a phone in landscape (2.1:1), after switching from the ring
-# Classic after the ring must not keep the ring's inline car placement (12-12: the car sat on the tiles).
-"$chrome" --no-sandbox --disable-gpu --allow-file-access-from-files --window-size=1012,480 --virtual-time-budget=6000 \
-  --dump-dom "$ui?still&screen=menu&fromring" 2>/dev/null | grep -o '<div[^>]*id="menu-car"[^>]*>' | grep -q 'left:' &&
-  { echo "Classic menu: the car kept the ring's position" >&2; exit 1; }
+# Classic after the ring keeps the car in its own area on the right, even with a stale ring placement on it
+# (12-12: the car sat on the tiles). Checked at 800x480, a phone in landscape and a tall phone.
+for size in 800,480 1012,480 1100,480; do
+  x=$("$chrome" --no-sandbox --disable-gpu --allow-file-access-from-files --window-size=$size --virtual-time-budget=6000 \
+    --dump-dom "$ui?still&screen=menu&fromring" 2>/dev/null | sed -n 's/.*data-carx="\([0-9.]*\)".*/\1/p' | head -1)
+  awk -v x="${x:-0}" 'BEGIN { exit !(x >= 0.5) }' || { echo "Classic menu at $size: the car isn't on the right (x=$x)" >&2; exit 1; }
+done
 shot engine.png         1024,600  "screen=engine&$log"
 shot awd.png            800,480   "screen=awd"
 shot chrono.png         800,480   "screen=sport"
