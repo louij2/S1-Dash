@@ -41,11 +41,22 @@ class FaultScanTest {
         assertNull(FaultScan.matchName("TSG FA", all))             // a door: not reachable, never matched
     }
 
+    @Test fun saysWhyClearWasRefused() {
+        assertTrue(FaultScan.whyNotStopped(12.0, 1500.0)!!.contains("moving (12 km/h)"))
+        assertTrue(FaultScan.whyNotStopped(0.0, 3000.0)!!.contains("3000 rpm"))
+        assertTrue(FaultScan.whyNotStopped(null, null)!!.contains("isn't getting the revs or the speed"))
+        assertTrue(FaultScan.moving(5.0, null)); assertTrue(FaultScan.moving(null, 2500.0))
+        assertFalse(FaultScan.moving(null, null)); assertFalse(FaultScan.moving(0.0, 800.0))
+    }
+
     @Test fun clearsOnlyWhenStopped() {
         assertTrue(FaultScan.stopped(0.0, 0.0))
         assertTrue(FaultScan.stopped(0.0, 850.0))
         assertTrue(FaultScan.stopped(0.0, null))
-        assertFalse(FaultScan.stopped(null, 0.0))      // speed unknown
+        assertTrue(FaultScan.stopped(null, 0.0))       // engine off, speed not read: the usual way to clear
+        assertFalse(FaultScan.stopped(null, 850.0))    // idling and speed unknown
+        assertFalse(FaultScan.stopped(null, null))     // no ECU data at all
+        assertFalse(FaultScan.stopped(30.0, 0.0))      // rolling with the engine off
         assertFalse(FaultScan.stopped(12.0, 1500.0))
         assertFalse(FaultScan.stopped(0.0, 3000.0))    // revving
     }

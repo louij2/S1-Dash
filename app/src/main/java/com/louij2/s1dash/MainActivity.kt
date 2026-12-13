@@ -259,6 +259,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun faultScan(): Boolean = DataHub.ecu()?.faultScan() ?: false
         @JavascriptInterface fun faultProbe(sweep: Boolean): Boolean = DataHub.ecu()?.faultProbe(sweep) ?: false
         @JavascriptInterface fun faultClear(which: String): Boolean = DataHub.ecu()?.faultClear(which) ?: false
+        /** After "the engine is off, clear anyway": only when the revs and speed can't be read, never when moving. */
+        @JavascriptInterface fun faultClearAnyway(which: String): Boolean = DataHub.ecu()?.faultClear(which, true) ?: false
 
         @JavascriptInterface fun logStart() = DataHub.Logger.start()
         @JavascriptInterface fun logStop() = DataHub.Logger.stop()

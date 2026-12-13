@@ -99,8 +99,24 @@ object FaultScan {
         return MODULES.firstOrNull { m -> m.uds && m.addr in open && m.hints.any { n.contains(it) } }?.addr
     }
 
-    /** Clearing only with the car stopped: known 0 km/h, and the engine off or at idle. */
-    fun stopped(kmh: Double?, rpm: Double?): Boolean = kmh != null && kmh < 1.0 && (rpm == null || rpm < 1200)
+    /**
+     * Why Clear can't go ahead now, in plain words; null when the car is stopped. Stopped means the engine
+     * off (0 rpm: ignition on, engine off, the usual way to clear) or a known 0 km/h at idle. The speed
+     * often isn't read while parked, so 0 rpm alone is enough.
+     */
+    fun whyNotStopped(kmh: Double?, rpm: Double?): String? = when {
+        kmh != null && kmh >= 1.0 -> "Not cleared: the car is moving (${kmh.toInt()} km/h). Stop first."
+        rpm != null && rpm >= 1200 -> "Not cleared: the engine is at ${rpm.toInt()} rpm. Let it idle or switch it off."
+        rpm != null && rpm < 1.0 -> null
+        kmh != null -> null
+        rpm != null -> "Not cleared: the engine is running and S1 Dash can't read the speed. Switch the engine off (ignition on) and try again."
+        else -> "Not cleared: S1 Dash isn't getting the revs or the speed from the ECU, so it can't tell the car is stopped."
+    }
+
+    fun stopped(kmh: Double?, rpm: Double?): Boolean = whyNotStopped(kmh, rpm) == null
+
+    /** Moving or revving: never cleared, not even with "clear anyway". */
+    fun moving(kmh: Double?, rpm: Double?): Boolean = (kmh ?: 0.0) >= 1.0 || (rpm ?: 0.0) >= 1200
 
     fun nrcText(r: ByteArray?): String = if (r != null && r.size >= 3 && r[0] == 0x7F.toByte())
         String.format("refused (NRC %02X)", r[2].toInt() and 0xFF) else "no reply"
@@ -113,6 +129,8 @@ object FaultScan {
     @Volatile private var busy = ""                // what's running: "", "scan", "probe", "clear"
     @Volatile private var progress = ""
     @Volatile private var notice = ""
+    /** The module (or "all") a Clear was refused for only because the revs and speed couldn't be read. */
+    @Volatile private var forceable = ""
     private var results = JSONObject()             // addr -> {state, dtcs, at, count}
     private var lastScanAt = 0L
     private var watchAt = 0L
@@ -163,7 +181,7 @@ object FaultScan {
                 .put("count", r?.optInt("count", -1) ?: -1).put("at", r?.optLong("at") ?: 0)
                 .put("dtcs", r?.optJSONArray("dtcs") ?: JSONArray()).put("msg", r?.optString("msg") ?: ""))
         }
-        JSONObject().put("busy", busy).put("progress", progress).put("notice", notice).put("at", lastScanAt)
+        JSONObject().put("busy", busy).put("progress", progress).put("notice", notice).put("force", forceable).put("at", lastScanAt)
             .put("probe", DataHub.prefs.getString(P_PROBE, "") ?: "").put("modules", mods).toString()
     }
 
@@ -288,9 +306,14 @@ object FaultScan {
     }
 
     /** ClearDiagnosticInformation (0x14 FF FF FF) in one module or every chosen one, then read them again. */
-    fun clear(t: UdsTransport, which: String) {
-        if (!stopped(DataHub.get("ecuSpeed"), DataHub.get("rpm"))) {
-            notice = "Not cleared: the car has to be stopped (0 km/h, engine off or idling) and S1 Dash has to see the speed"
+    fun clear(t: UdsTransport, which: String, anyway: Boolean = false) {
+        val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
+        val rpm = DataHub.get("rpm")
+        forceable = ""
+        val why = whyNotStopped(kmh, rpm)
+        if (why != null && (!anyway || moving(kmh, rpm))) {
+            notice = why
+            if (!moving(kmh, rpm)) forceable = which
             return
         }
         if (!t.canAddress && which != "01") { notice = "Clearing other modules needs the SimosTools bridge"; return }

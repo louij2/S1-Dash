@@ -2123,7 +2123,10 @@
       ["42", "Driver's door", 0, 0], ["47", "Sound system", 0, 0], ["52", "Passenger door", 0, 0], ["5F", "MMI", 0, 0], ["62", "Rear left door", 0, 0], ["72", "Rear right door", 0, 0]];
     var codes = { "01": [["P3019-00", 0, 1], ["U0155-00", 0, 1]], "03": [["C0040-00", 0, 1]], "44": [["U0415-00", 1, 1]], "55": [["B10A3-11", 0, 0]] };
     var busy = demoFault.busy;
-    return { busy: busy, progress: busy === "scan" ? "03 ABS / ESC (2/14)" : busy === "probe" ? "asking 713 for 03 (2/13)" : "", notice: "", at: demoFault.at, probe: "",
+    return { busy: busy, progress: busy === "scan" ? "03 ABS / ESC (2/14)" : busy === "probe" ? "asking 713 for 03 (2/13)" : "", at: demoFault.at, probe: "",
+      // ?noecudata: a Clear refused because no revs or speed came in, to try "clear anyway"
+      notice: /[?&]noecudata/.test(location.search) && !demoFault.cleared.all ? "Not cleared: S1 Dash isn't getting the revs or the speed from the ECU, so it can't tell the car is stopped." : "",
+      force: /[?&]noecudata/.test(location.search) && !demoFault.cleared.all ? "all" : "",
       modules: M.map(function (m) {
         var c = demoFault.cleared[m[0]] || demoFault.cleared.all ? [] : (codes[m[0]] || []);
         return { addr: m[0], name: m[1], critical: !!m[2], uds: !!m[3], id: "", state: !m[3] ? "vcds" : m[0] === "20" ? "notfound" : c.length ? "faults" : "ok",
@@ -2474,7 +2477,13 @@
       h += hxGroup(v);
       var old = fs.modules.filter(function (m) { return !m.uds; }).map(function (m) { return m.addr + " " + m.name; });
       h += '<div class="row dim" style="font-size:15px;white-space:normal">VCDS only (older protocol the bridge can\'t speak): ' + esc(old.join(", ")) + "</div>";
+      // Refused only because no revs or speed came in: the driver can say the engine is off.
+      if (fs.force && !fs.busy) h = h.replace('<div class="row head', '<div class="row" id="f-anyway">The engine is off: clear anyway<span class="chev">›</span></div><div class="row head');
       $("fault-list").innerHTML = h;
+      if ($("f-anyway")) $("f-anyway").onclick = function () {
+        openModal("Clear anyway?", "Only if the car is parked with the engine off (ignition on). S1 Dash can't read the revs or the speed to check. If it sees the car moving or revving it still won't clear.", "", "Clear",
+          function () { faultGo(typeof B.faultClearAnyway === "function" ? B.faultClearAnyway(fs.force) : B.faultClear(fs.force)); });
+      };
       $("f-pick").onclick = faultPick;
       $("f-probe").onclick = faultProbeAsk;
     }
@@ -2527,7 +2536,7 @@
       return;
     }
     var m = fs.modules.filter(function (x) { return x.addr === faultGroup && x.uds; })[0];
-    var text = "Only with the car stopped (0 km/h, engine off or idling). This erases the stored codes; faults that are still there come back. Nothing else is changed.";
+    var text = "Only with the car parked: engine off with the ignition on (or idling at 0 km/h). This erases the stored codes; faults that are still there come back. Nothing else is changed.";
     openModal(m ? "Clear " + m.addr + " " + m.name + "?" : "Clear fault codes?", m ? (m.dtcs || []).map(function (d) { return d.code; }).join(", ") + (m.dtcs && m.dtcs.length ? ". " : "") + text : text,
       '<div class="row" id="f-clear-all">Clear every module ticked for scanning<span class="chev">›</span></div>', m ? "Clear" : null,
       m ? function () { faultGo(B.faultClear(m.addr)); } : null);
