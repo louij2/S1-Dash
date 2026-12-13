@@ -264,6 +264,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun logStop() = DataHub.Logger.stop()
         @JavascriptInterface fun logInfo(): String = JSONObject()
             .put("active", DataHub.Logger.active)
+            .put("auto", !DataHub.Logger.active && DataHub.AutoLogger.recording)
+            .put("why", DataHub.AutoLogger.cause)
             .put("sessions", DataHub.Logger.sessions())
             .put("dir", DataHub.Logger.dir().absolutePath)
             .put("file", DataHub.Logger.file?.name ?: "")

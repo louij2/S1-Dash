@@ -241,6 +241,10 @@ object DataHub {
             .put("s", s)
             .put("peak", if (replaying) replayPeak else boostPeak)
             .put("logging", Logger.active || AutoLogger.recording)
+            // Red dot = recording by hand, blue = auto-record (WOT / cruise), as in SimosTools.
+            .put("logMode", if (Logger.active) "manual" else if (AutoLogger.recording) "auto" else "")
+            .put("logWhy", if (!Logger.active && AutoLogger.recording) AutoLogger.cause else "")
+            .put("logSince", if (Logger.active) Logger.since else if (AutoLogger.recording) AutoLogger.since else 0L)
             .put("t", now)
         Replay.brief()?.let { o.put("replay", it) }
         return o.toString()
@@ -458,6 +462,11 @@ object DataHub {
     object AutoLogger {
         @Volatile var recording = false
             private set
+        /** What started the recording in progress: "WOT" or "cruise". */
+        @Volatile var cause = ""
+            private set
+        @Volatile var since = 0L
+            private set
         @Volatile var armed = false
             private set
         private var thread: Thread? = null
@@ -499,6 +508,7 @@ object DataHub {
                         t0 = lead.firstOrNull()?.first ?: now
                         for ((t, r) in lead) out.write((t - t0).toString() + r + "\n")
                         lead.clear()
+                        cause = trigger.cause; since = t0
                         recording = true
                     }
                     if (out != null) {
@@ -526,6 +536,8 @@ object DataHub {
             private set
         @Volatile var file: File? = null
             private set
+        @Volatile var since = 0L
+            private set
         private var thread: Thread? = null
 
         fun dir(): File = File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "logs").also { it.mkdirs() }
@@ -537,6 +549,7 @@ object DataHub {
             if (active || replaying) return    // a replay isn't recorded again
             val f = File(dir(), logName("s1dash_"))
             file = f
+            since = System.currentTimeMillis()
             active = true
             thread = Thread {
                 FileWriter(f).use { w ->
