@@ -87,7 +87,7 @@ class EcuPoller(
     /** Fault memory for every module (#1330), run on this thread because it owns the bridge. */
     fun faultScan() = commands.offer { t -> FaultScan.scan(t) }
     fun faultProbe(sweep: Boolean) = commands.offer { t -> FaultScan.probe(t, sweep) }
-    fun faultClear(which: String) = commands.offer { t -> FaultScan.clear(t, which) }
+    fun faultClear(which: String, anyway: Boolean = false) = commands.offer { t -> FaultScan.clear(t, which, anyway) }
 
     /** The ECU's software number and flash record, for the checks around a flash. Multi-frame, so ELM adapters may not manage them. */
     fun readIdentity() = commands.offer { t ->
