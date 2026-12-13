@@ -44,6 +44,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .dtc { display: none; align-items: center; color: var(--amber); font-size: 19px; padding: 2px 8px;
   border: 1px solid rgba(240,168,28,.5); border-radius: 3px; }
 .dtc.show { display: flex; }
+/* The recording chip in every top bar. */
+.recchip { display: none; align-items: center; font-size: 17px; padding: 2px 10px; border-radius: 3px; white-space: nowrap; cursor: pointer; letter-spacing: .04em; }
+.recchip.show { display: flex; }
+.recchip i { width: 12px; height: 12px; border-radius: 50%; margin-right: 7px; animation: recblink 1.2s ease-in-out infinite; }
+.recchip.manual { color: #ff7a8a; border: 1px solid rgba(209,16,42,.7); }
+.recchip.manual i { background: var(--red); box-shadow: 0 0 8px rgba(209,16,42,.9); }
+.recchip.auto { color: #8cc6ff; border: 1px solid rgba(31,122,224,.75); }
+.recchip.auto i { background: #1f7ae0; box-shadow: 0 0 8px rgba(31,122,224,.9); }
+@keyframes recblink { 50% { opacity: .35; } }
 .dtc svg { margin-right: 6px; }
 .cp { display: none; color: var(--text); font-size: 17px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 3px; white-space: nowrap; cursor: pointer; }
 .cp:active { border-color: var(--red); background: var(--red-dark); }
@@ -155,6 +164,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
   display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 35%, #2a2c30, #0c0d0e); }
 .rec .btn i { width: 46px; height: 46px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #8a8e93, #4a4d51 55%, #222); }
 .rec.on .btn i { background: radial-gradient(circle at 40% 35%, #ff5a6e, var(--red) 55%, #6a0612); box-shadow: 0 0 24px rgba(209,16,42,.6); }
+/* Blue = auto-record (WOT / cruise) is recording, red = recording by hand, as in SimosTools. */
+.rec.on.auto .btn i { background: radial-gradient(circle at 40% 35%, #7fc0ff, #1f7ae0 55%, #06306a); box-shadow: 0 0 24px rgba(31,122,224,.65); }
 .rec .time { font-size: 44px; font-weight: 300; margin-top: 16px; letter-spacing: .03em; }
 .rec .note { color: var(--text-dim); font-size: 17px; }
 .logger .list { left: 300px; }

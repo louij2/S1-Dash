@@ -8,6 +8,10 @@ package com.louij2.s1dash
 class LogTrigger(val mode: String, private val tailMs: Long = TAIL_MS) {
     private var lastFired = -1L
 
+    /** What started the current recording: "WOT" or "cruise" (shown as the blue dot's label). */
+    var cause = ""
+        private set
+
     val armed get() = mode in MODES
 
     fun fires(cruise: Double?, pedal: Double?): Boolean {
@@ -21,9 +25,17 @@ class LogTrigger(val mode: String, private val tailMs: Long = TAIL_MS) {
         }
     }
 
+    /** Which condition fires now, null if none: WOT wins when both do. */
+    fun why(cruise: Double?, pedal: Double?): String? = when {
+        !fires(cruise, pedal) -> null
+        mode != "cruise" && (pedal ?: 0.0) > PEDAL_ABOVE -> "WOT"
+        else -> "cruise"
+    }
+
     /** True while it should be recording: the trigger is on, or went off less than [tailMs] ago. */
     fun recording(nowMs: Long, cruise: Double?, pedal: Double?): Boolean {
-        if (fires(cruise, pedal)) lastFired = nowMs
+        val w = why(cruise, pedal)
+        if (w != null) { if (lastFired < 0 || nowMs - lastFired > tailMs) cause = w; lastFired = nowMs }
         return lastFired >= 0 && nowMs - lastFired <= tailMs
     }
 

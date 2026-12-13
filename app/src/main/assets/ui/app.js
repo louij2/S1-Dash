@@ -189,7 +189,7 @@
       s.tpms = "simulated"; s.tpmsIds = JSON.stringify(ids); s.tpmsAlerts = JSON.stringify(alerts);
       s.tpmsAlert = alerts.length ? JSON.stringify(alerts[0]) : "";
     }
-    var t0 = Date.now(), peak = 0, logging = false, demoSlip = /[?&]slip/.test(location.search), demoGears = [1, 2, 3, 4, 5, 6];
+    var t0 = Date.now(), peak = 0, logging = false, autoRec = /[?&]autorec/.test(location.search), logAt = 0, demoSlip = /[?&]slip/.test(location.search), demoGears = [1, 2, 3, 4, 5, 6];
     // Replay (#1301): ?replay=sample (the made-up log), ?replay=<url of a CSV>, or a file picked here. ?rpos=<s> starts
     // there (with ?still it stays there), ?rpstop pretends real data came in and stopped it.
     var rp = { log: null, raw: 0, playing: false, running: false, speed: 1, loop: true, last: Date.now(), why: "", from: "", peak: 0 };
@@ -259,7 +259,7 @@
         var replaying = !!(rp.log && rp.running);
         if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
         var out = { v: v, s: { mapSlot: "reading", oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
-          bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging, replay: rpBrief() || undefined, t: Date.now() };
+          bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging || autoRec, logMode: logging ? "manual" : autoRec ? "auto" : "", logWhy: !logging && autoRec ? "WOT" : "", logSince: logging ? logAt : autoRec ? t0 : 0, replay: rpBrief() || undefined, t: Date.now() };
         demoTyres(v, out.s, t);
         return JSON.stringify(out);
       },
@@ -413,8 +413,8 @@
       faultScan: function () { demoFault.busy = "scan"; setTimeout(function () { demoFault.busy = ""; demoFault.at = Date.now(); }, 2500); return true; },
       faultProbe: function () { demoFault.busy = "probe"; setTimeout(function () { demoFault.busy = ""; }, 2500); return true; },
       faultClear: function (w) { demoFault.cleared[w] = true; return true; },
-      logStart: function () { logging = true; }, logStop: function () { logging = false; },
-      logInfo: function () { return JSON.stringify({ active: logging, sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
+      logStart: function () { logging = true; logAt = Date.now(); }, logStop: function () { logging = false; },
+      logInfo: function () { return JSON.stringify({ active: logging, auto: !logging && autoRec, why: "WOT", sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
       pairedDevices: function () { return JSON.stringify([{ name: "OBDII", mac: "00:1D:A5:68:98:8A" }, { name: "BLE_TO_ISOTP20", mac: "24:0A:C4:11:22:33" }]); },
       openSimosTools: function () { return false; }, reconnect: function () {},
       launchableApps: function (all) {
@@ -1169,6 +1169,10 @@
     var ov = overrides().chips.join(" · ");
     var oe = document.querySelectorAll(".ovr");
     for (i = 0; i < oe.length; i++) { oe[i].textContent = ov; oe[i].style.display = ov ? "block" : "none"; }
+    // Recording, on every screen's top bar: red REC by hand, blue WOT / cruise when auto-record caught it. Tap = Data logger.
+    var rm = snap.logMode || (snap.logging ? "manual" : ""), rt = rm === "manual" ? "REC" : rm === "auto" ? (snap.logWhy || "AUTO") : "";
+    var rc = document.querySelectorAll(".recchip");
+    for (i = 0; i < rc.length; i++) { rc[i].className = "recchip" + (rm ? " show " + rm : ""); rc[i].innerHTML = rt ? "<i></i>" + esc(rt) : ""; }
     var amb = document.querySelectorAll(".amb"), a = snap.v.ambientBar;
     for (i = 0; i < amb.length; i++) amb[i].textContent = a !== undefined ? fmt("bar", a, 3) : "";
     renderReplay();
@@ -2546,14 +2550,16 @@
   };
 
   // Logger
-  var recStart = 0;
+  var recStart = 0, recShown = "";
   function renderLogger() {
     var info = JSON.parse(B.logInfo());
-    $("rec").className = "rec" + (info.active ? " on" : "");
+    // Red dot = recording by hand, blue = auto-record caught a pull or cruise (as in SimosTools).
+    var auto = !info.active && (info.auto || snap.logMode === "auto");
+    $("rec").className = "rec" + (info.active ? " on" : auto ? " on auto" : "");
     // While recording, every logged ECU value is read each cycle; the real rate is the ECU's cycles per second.
     var hz = snap.s.ecuRate ? snap.s.ecuRate + " rows/s" : "10 rows/s";
-    $("rec-note").textContent = info.active ? "Recording · " + hz : "Tap to record";
-    if (!info.active) $("rec-time").textContent = "00:00";
+    $("rec-note").textContent = info.active ? "Recording · " + hz : auto ? "Auto · " + (snap.logWhy || info.why || "trigger") + " · " + hz : "Tap to record";
+    if (!info.active && !auto) $("rec-time").textContent = "00:00";
     // Auto-record is chosen right here: WOT (pedal over 70 %) is the one to use when the cruise stalk is the map menu.
     var AUTO = [["off", "Off"], ["pedal", "WOT"], ["either", "WOT or cruise"]], cur = settings.autoLog === "cruise" ? "either" : (settings.autoLog || "off");
     var ls = typeof B.logState === "function" ? logState() : null;
@@ -3190,7 +3196,7 @@
       var t = dtcTotal(); $("m-dtc").textContent = t === null ? "" : t + " codes";
       if (ticks % 10 === 0 || snap.logging) {
         var ls = typeof B.logState === "function" ? logState() : {};
-        $("m-log").textContent = snap.logging ? "recording" : !ls.paired ? "" : ls.running ? "sending…" : ls.pending > 0 ? ls.pending + " to send" : ls.last ? "sent " + when(new Date(ls.last).toISOString()).replace(/^.* /, "") : "";
+        $("m-log").textContent = snap.logging ? (snap.logMode === "auto" ? "auto · " + (snap.logWhy || "recording") : "recording") : !ls.paired ? "" : ls.running ? "sending…" : ls.pending > 0 ? ls.pending + " to send" : ls.last ? "sent " + when(new Date(ls.last).toISOString()).replace(/^.* /, "") : "";
       }
       $("m-tune").textContent = snap.s.ecu === "paused for flash" ? "flashing" : "";
       $("m-bat").textContent = snap.v.bmVolts !== undefined ? snap.v.bmVolts.toFixed(2) + " V" : "";
@@ -3221,8 +3227,12 @@
       if ($("st-tpms")) $("st-tpms").textContent = snap.s.tpms || "--";
       if ($("st-data")) $("st-data").textContent = dataNote() || "--";
       if ($("st-bk") && (snap.s.ohRestore || snap.s.ohBackupMsg)) $("st-bk").textContent = snap.s.ohRestore || snap.s.ohBackupMsg;
-    } else if (current === "logger" && snap.logging) {
-      var sec = Math.floor((Date.now() - (recStart || Date.now())) / 1000);
+    } else if (current === "logger") {
+      // The dot follows auto-record starting and stopping by itself.
+      var mode = snap.logMode || (snap.logging ? "manual" : "");
+      if (mode !== recShown) { recShown = mode; renderLogger(); }
+      if (!snap.logging) return;
+      var sec = Math.floor((Date.now() - (snap.logSince || recStart || Date.now())) / 1000);
       $("rec-time").textContent = pad2(Math.floor(sec / 60)) + ":" + pad2(sec % 60);
     }
   }
@@ -3249,7 +3259,10 @@
   startup();
   (function () {
     var st = document.querySelectorAll(".hdr .status");
-    for (var i = 0; i < st.length; i++) { var c = document.createElement("span"); c.className = "mslot"; st[i].insertBefore(c, st[i].firstChild); }
+    for (var i = 0; i < st.length; i++) {
+      var c = document.createElement("span"); c.className = "mslot"; st[i].insertBefore(c, st[i].firstChild);
+      var r = document.createElement("span"); r.className = "recchip"; r.setAttribute("data-go", "logger"); st[i].insertBefore(r, st[i].firstChild);
+    }
   })();
   // Every list and tile grid pages sideways (the Car menu's tiles always fit).
   (function () {

@@ -46,6 +46,8 @@ shot tyres.png          800,480   "screen=tyres"
 shot tyres-leak.png     800,480   "screen=tyres&tyreleak"
 shot trips.png          800,480   "screen=trips&trackCar=1"
 shot logger.png         800,480   "screen=logger&autoLog=pedal"
+shot logger-auto.png    800,480   "screen=logger&autoLog=pedal&autorec"   # blue dot: auto-record caught a WOT pull
+shot perf-autorec.png   800,480   "screen=perf&autorec"                    # the blue WOT chip in the top bar
 shot faults.png         800,480   "screen=faults"
 
 # Settings: the page list, then the pages

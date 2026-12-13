@@ -1,5 +1,6 @@
 package com.louij2.s1dash
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,5 +29,15 @@ class LogTriggerTest {
         assertTrue(t.recording(3000, null, 30.0))   // exactly 2 s
         assertFalse(t.recording(3100, null, 30.0))
         assertTrue(t.recording(4000, null, 80.0))   // a new pull starts again
+    }
+
+    @Test fun saysWhatStartedTheRecording() {
+        val t = LogTrigger("either")
+        assertTrue(t.recording(0, 2.0, 10.0)); assertEquals("cruise", t.cause)     // the cruise / map-menu signal
+        assertTrue(t.recording(500, 2.0, 90.0)); assertEquals("cruise", t.cause)   // a pull during it keeps the label
+        assertFalse(t.recording(5000, 0.0, 0.0))
+        assertTrue(t.recording(6000, 0.0, 95.0)); assertEquals("WOT", t.cause)     // a new recording, started by the pedal
+        assertEquals(null, LogTrigger("pedal").why(5.0, 10.0))
+        assertEquals("WOT", LogTrigger("pedal").why(0.0, 80.0))
     }
 }
