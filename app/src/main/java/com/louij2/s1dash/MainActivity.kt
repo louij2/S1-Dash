@@ -256,6 +256,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun ecuDtcClear() { DataHub.ecu()?.clearDtcs() }
         // Fault memory for every module (#1330): the ECU thread does the work; no ECU link = nothing to ask.
         @JavascriptInterface fun faultState(): String = FaultScan.stateJson()
+        /** Settings › Map slots › Test HSL now. */
+        @JavascriptInterface fun mapSlotRetry(): Boolean { val e = DataHub.ecu() ?: return false; e.mapSlotRetry(); return true }
         @JavascriptInterface fun faultScan(): Boolean = DataHub.ecu()?.faultScan() ?: false
         @JavascriptInterface fun faultProbe(sweep: Boolean): Boolean = DataHub.ecu()?.faultProbe(sweep) ?: false
         @JavascriptInterface fun faultClear(which: String): Boolean = DataHub.ecu()?.faultClear(which) ?: false

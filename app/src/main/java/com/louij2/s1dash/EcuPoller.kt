@@ -47,6 +47,12 @@ class EcuPoller(
     private var slotTable = false
     private var slotFails = 0
     private var slotAt = 0L
+    private var slotGaveUpAt = 0L
+    private var connectedAt = 0L
+    @Volatile private var slotRetry = false
+
+    /** Settings › Map slots › Test HSL now: forget earlier failures and set the table up again at once. */
+    fun mapSlotRetry() { slotRetry = true }
 
     /**
      * A read went unanswered. Ask again on the same connection a couple of times before
@@ -131,7 +137,8 @@ class EcuPoller(
                     }
                     transport = t
                     misses = 0
-                    slotTable = false; slotFails = 0
+                    slotTable = false; slotFails = 0; slotGaveUpAt = 0L
+                    connectedAt = System.currentTimeMillis()
                     guard.reset()
                     multiOk = true
                     multiFails = 0
@@ -160,6 +167,8 @@ class EcuPoller(
                     backoff.reset()
                     DataHub.status["ecu"] = if (guard.warm) "connected (${t.label})" else "connected (${t.label}), waiting for the engine"
                     DataHub.status.remove("ecuRate")
+                    // The map slot is wanted with the engine off too (ignition on, parked): gently, after the ignition-on settle.
+                    readMapSlot(t, cold = true)
                     if (!guard.warm) Thread.sleep(PollGuard.PROBE_EVERY_MS)
                     continue
                 }
@@ -192,7 +201,7 @@ class EcuPoller(
                 }
                 misses = 0
                 backoff.reset()
-                readMapSlot(t)
+                readMapSlot(t, cold = false)
                 if (System.currentTimeMillis() - lastDtcCount > 30_000L) {
                     lastDtcCount = System.currentTimeMillis()
                     readDtcCount(t)
@@ -216,29 +225,42 @@ class EcuPoller(
     /**
      * The switch patch's active slot and stalk-menu selection, through HSL's RAM logger (see MapSlot).
      * Only on the BLE bridge (it carries the multi-frame table), only when switched on in Settings.
-     * The table goes in while the car is stopped; a refusal three times running means no HSL: give up
-     * on this connection and say so.
+     *
+     * Runs with the engine off too ([cold]: ignition on, every 2 s, from 5 s after connecting so it stays
+     * clear of the ignition-on CAN drops, #767); before 12-14 it only ran once the engine had been warm for
+     * 10 s and waited for a known 0 km/h that the cold loop never reads, so HSL never showed. The table
+     * isn't set up while the car is known to be moving. Three failures in a row: say what the ECU
+     * answered and try again a minute later.
      */
-    private fun readMapSlot(t: UdsTransport) {
+    private fun readMapSlot(t: UdsTransport, cold: Boolean) {
         if (DataHub.setting("mapSlot") != "1" || adapter != "bridge") { DataHub.status.remove("mapSlot"); return }
         val now = System.currentTimeMillis()
-        if (now - slotAt < 1000 || slotFails >= 3) return
+        if (slotRetry) { slotRetry = false; slotTable = false; slotFails = 0; slotGaveUpAt = 0L; slotAt = 0L }
+        if (cold && now - connectedAt < COLD_SETTLE_MS) { DataHub.status["mapSlot"] = "starting"; return }
+        if (now - slotAt < (if (cold) PollGuard.PROBE_EVERY_MS else 1000L)) return
+        if (slotFails >= 3) { if (now - slotGaveUpAt < SLOT_RETRY_MS) return; slotFails = 0 }
         slotAt = now
         if (!slotTable) {
             val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
-            if (kmh == null || kmh > 1) { DataHub.status["mapSlot"] = "starts when the car is stopped"; return }
+            if (kmh != null && kmh > 1) { DataHub.status["mapSlot"] = "sets up when the car is stopped"; return }
             val req = MapSlot.table()
-            if (MapSlot.tableTaken(send(t, req, 800), req)) { slotTable = true; DataHub.status["mapSlot"] = "reading" }
-            else if (++slotFails >= 3) DataHub.status["mapSlot"] = "not available: the ECU has no HSL logger"
+            val r = send(t, req, 800)
+            DataHub.status["mapSlotReply"] = MapSlot.describe(r)
+            if (MapSlot.tableTaken(r, req)) { slotTable = true; DataHub.status["mapSlot"] = "HSL found, reading" }
+            else if (++slotFails >= 3) { slotGaveUpAt = now; DataHub.status["mapSlot"] = "no HSL: " + MapSlot.describe(r) + " (tries again in a minute)" }
+            else DataHub.status["mapSlot"] = "setting up HSL (" + MapSlot.describe(r) + ")"
             return
         }
-        val v = MapSlot.parse(send(t, MapSlot.READ, 800))
+        val r = send(t, MapSlot.READ, 800)
+        val v = MapSlot.parse(r)
         if (v == null) {
-            if (++slotFails >= 3) { slotTable = false; slotFails = 0; DataHub.status["mapSlot"] = "lost, setting up again" }
+            DataHub.status["mapSlotReply"] = MapSlot.describe(r)
+            if (++slotFails >= 3) { slotTable = false; slotFails = 0; DataHub.status["mapSlot"] = "lost (" + MapSlot.describe(r) + "), setting up again" }
             return
         }
         slotFails = 0
-        DataHub.status["mapSlot"] = "reading"
+        DataHub.status["mapSlotReply"] = MapSlot.describe(r)
+        DataHub.status["mapSlot"] = "reading (HSL)"
         DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw"), 4_000)
         DataHub.put("mapSlotRaw", v.first.toDouble())
         DataHub.put("mapMenuRaw", v.second.toDouble())
@@ -344,6 +366,8 @@ class EcuPoller(
 
     companion object {
         const val MISSES_BEFORE_RECONNECT = 3
+        const val COLD_SETTLE_MS = 5_000L
+        const val SLOT_RETRY_MS = 60_000L
         const val MISS_RETRY_MS = 500L
         /** Worked out from polled values each cycle, so they stay as current as the fast list. */
         private val DERIVED = listOf("boost", "ambientBar", "knockAvg", "lambda", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev", "clutchSlip", "clutchLoad", "clutchWarn")
