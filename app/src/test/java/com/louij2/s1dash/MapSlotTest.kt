@@ -37,4 +37,14 @@ class MapSlotTest {
         assertEquals(1, MapSlot.slot(1, 1))
         assertNull(MapSlot.slot(0, 1))
     }
+
+    @Test fun describesTheEcuAnswer() {
+        assertEquals("no reply", MapSlot.describe(null))
+        assertEquals("ECU refused 3E (NRC 12)", MapSlot.describe(byteArrayOf(0x7F, 0x3E, 0x12)))
+        assertEquals("reply 7E 00 0B", MapSlot.describe(byteArrayOf(0x7E, 0x00, 0x0B)))
+        // the H65 table: F801 + F806, 1 byte each = 11 table bytes, so the ECU must answer 7E 00 0B
+        val req = MapSlot.table()
+        assertEquals(11, req.size - 8)
+        assertTrue(MapSlot.tableTaken(byteArrayOf(0x7E, 0x00, 0x0B), req))
+    }
 }

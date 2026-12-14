@@ -39,6 +39,13 @@ object MapSlot {
         return (r[1].toInt() and 0xFF) to (r[2].toInt() and 0xFF)
     }
 
+    /** The ECU's answer in plain words, for the status line and the Test button. */
+    fun describe(r: ByteArray?): String = when {
+        r == null || r.isEmpty() -> "no reply"
+        r[0] == 0x7F.toByte() && r.size >= 3 -> String.format("ECU refused 3E (NRC %02X)", r[2].toInt() and 0xFF)
+        else -> "reply " + r.take(8).joinToString(" ") { String.format("%02X", it.toInt() and 0xFF) } + if (r.size > 8) " …" else ""
+    }
+
     /** Slot 1-6 from the raw byte, or null when it's outside what the patch has. */
     fun slot(raw: Int, base: Int): Int? = (raw - base + 1).takeIf { it in 1..6 }
 

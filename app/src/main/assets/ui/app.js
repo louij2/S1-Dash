@@ -258,7 +258,7 @@
         rpTick();
         var replaying = !!(rp.log && rp.running);
         if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
-        var out = { v: v, s: { mapSlot: "reading", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
+        var out = { v: v, s: { mapSlot: "reading (HSL)", mapSlotReply: "reply 7E 02 02", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
           bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging || autoRec, logMode: logging ? "manual" : autoRec ? "auto" : "", logWhy: !logging && autoRec ? "WOT" : "", logSince: logging ? logAt : autoRec ? t0 : 0, replay: rpBrief() || undefined, t: Date.now() };
         demoTyres(v, out.s, t);
         return JSON.stringify(out);
@@ -413,6 +413,7 @@
       faultScan: function () { demoFault.busy = "scan"; setTimeout(function () { demoFault.busy = ""; demoFault.at = Date.now(); }, 2500); return true; },
       faultProbe: function () { demoFault.busy = "probe"; setTimeout(function () { demoFault.busy = ""; }, 2500); return true; },
       faultClear: function (w) { demoFault.cleared[w] = true; return true; },
+      mapSlotRetry: function () { return true; },
       faultExport: function () { return "Downloads/S1Dash-faults-demo.txt and Downloads/S1Dash-faults-demo.csv"; },
       logStart: function () { logging = true; logAt = Date.now(); }, logStop: function () { logging = false; },
       logInfo: function () { return JSON.stringify({ active: logging, auto: !logging && autoRec, why: "WOT", sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
@@ -2907,6 +2908,7 @@
     var sNames = slotNames(), sNow = slotOf(snap.v.mapSlotRaw);
     cat("slots", "Map slots", settings.mapSlot === "1" ? (sNow ? ("MAP " + sNow + " " + sNames[sNow - 1]).trim() : (s.mapSlot || "waiting for the ECU")) : "off",
       toggle("mapSlot", "Show the map slot", "switch patch + HSL, SimosTools dongle") + stat("st-slot", "Status", s.mapSlot) +
+      (settings.mapSlot === "1" ? wide('<div class="row" id="slot-test">Test HSL now<span class="val" id="st-slotreply">' + esc(s.mapSlotReply || "") + '</span><span class="btn">Test</span></div>') : "") +
       wide(stat("st-slotraw", "ECU says", slotRawText())) +
       unitRow("mapSlotBase", "ECU value of map 1", [["0", "0"], ["1", "1"]]) + link("slot-how", "How to change the map") +
       sNames.map(function (n, i) { return '<div class="row">Map ' + (i + 1) + '<input data-sname="' + i + '" value="' + esc(n) + '" placeholder="name, e.g. Road"></div>'; }).join(""));
@@ -3104,6 +3106,10 @@
     for (var t = 0; t < tiles.length; t++) tiles[t].onclick = function () { setCat = this.getAttribute("data-cat"); renderSettings(); pushFocus(); };
     opt("set-trips").onclick = function () { go("trips"); };
     opt("slot-how").onclick = showSlotHow;
+    opt("slot-test").onclick = function () {
+      if (typeof B.mapSlotRetry !== "function" || !B.mapSlotRetry()) { openModal("No ECU link", "Map slots are read through the SimosTools dongle: set it up in Settings › Engine ECU.", "", null, null); return; }
+      $("st-slotreply").textContent = "testing…";
+    };
     opt("log-pair").onclick = function (e) { e.stopPropagation(); logPair(); };
     if ($("sms-pin-set")) $("sms-pin-set").onclick = function (e) {
       e.stopPropagation();
@@ -3265,6 +3271,7 @@
       if ($("st-logs") && ticks % 10 === 0) $("st-logs").textContent = logLine(logState());
       if ($("st-track") && ticks % 10 === 0) $("st-track").textContent = trackLine();
       if ($("st-slot")) $("st-slot").textContent = snap.s.mapSlot || "--";
+      if ($("st-slotreply") && snap.s.mapSlotReply) $("st-slotreply").textContent = snap.s.mapSlotReply;
       // Only the status lines: rebuilding the list would drop focus from the address box.
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";
       if ($("st-ohat")) $("st-ohat").textContent = snap.s.ohAt || "--";
