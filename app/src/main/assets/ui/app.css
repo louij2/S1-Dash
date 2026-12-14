@@ -53,6 +53,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .recchip.auto { color: #8cc6ff; border: 1px solid rgba(31,122,224,.75); }
 .recchip.auto i { background: #1f7ae0; box-shadow: 0 0 8px rgba(31,122,224,.9); }
 @keyframes recblink { 50% { opacity: .35; } }
+/* Top bar status chips (link lost, uploads waiting): only shown when something needs a look. */
+.chip { display: none; align-items: center; font-size: 17px; padding: 2px 9px; border-radius: 3px; white-space: nowrap; color: var(--text-dim); border: 1px solid var(--line); }
+.chip.show { display: flex; }
+.chip.warn { color: var(--amber); border-color: rgba(240,168,28,.6); }
 .dtc svg { margin-right: 6px; }
 .cp { display: none; color: var(--text); font-size: 17px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 3px; white-space: nowrap; cursor: pointer; }
 .cp:active { border-color: var(--red); background: var(--red-dark); }

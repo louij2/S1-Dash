@@ -258,7 +258,7 @@
         rpTick();
         var replaying = !!(rp.log && rp.running);
         if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
-        var out = { v: v, s: { mapSlot: "reading", oh: "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
+        var out = { v: v, s: { mapSlot: "reading", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
           bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging || autoRec, logMode: logging ? "manual" : autoRec ? "auto" : "", logWhy: !logging && autoRec ? "WOT" : "", logSince: logging ? logAt : autoRec ? t0 : 0, replay: rpBrief() || undefined, t: Date.now() };
         demoTyres(v, out.s, t);
         return JSON.stringify(out);
@@ -1152,6 +1152,15 @@
       "Some maps can be set up to change only with the engine off.</div>", null, null);
   }
 
+  var linkDown = { ecu: 0, oh: 0 }, upWaiting = 0, commonTicks = 0;
+  var LINK_GRACE = /[?&](ecudown|ohdown)/.test(location.search) ? 0 : 20000;   // a link has to be down this long for its chip (demo: at once)
+  function setChips(sel, text, title) {
+    var els = document.querySelectorAll(sel);
+    for (var i = 0; i < els.length; i++) {
+      if (els[i].textContent !== text) els[i].textContent = text;
+      els[i].classList.toggle("show", !!text); els[i].title = title;
+    }
+  }
   function renderCommon() {
     renderSlot();
     var d = new Date(), clock = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
@@ -1173,6 +1182,15 @@
     var rm = snap.logMode || (snap.logging ? "manual" : ""), rt = rm === "manual" ? "REC" : rm === "auto" ? (snap.logWhy || "AUTO") : "";
     var rc = document.querySelectorAll(".recchip");
     for (i = 0; i < rc.length; i++) { rc[i].className = "recchip" + (rm ? " show " + rm : ""); rc[i].innerHTML = rt ? "<i></i>" + esc(rt) : ""; }
+    // Only when something needs a look: a link lost for over 20 s, logs waiting to upload.
+    var ecuDown = !replayLive() && settings.ecuAdapter !== "none" && snap.s.ecu && !/^(connected|demo|off|paused|in use|released)/.test(snap.s.ecu);
+    var ohDown = !replayLive() && settings.ohEnabled === "1" && snap.s.oh && !/^(connected|demo|off)/.test(snap.s.oh);
+    var nowMs = Date.now();
+    linkDown.ecu = ecuDown ? linkDown.ecu || nowMs : 0; linkDown.oh = ohDown ? linkDown.oh || nowMs : 0;
+    if (!(commonTicks++ % 10) && typeof B.logState === "function") { var lsu = logState(); upWaiting = lsu.paired && lsu.pending > 0 ? lsu.pending : 0; }
+    setChips(".chip-ecu", linkDown.ecu && nowMs - linkDown.ecu >= LINK_GRACE ? "ECU" : "", "ECU link: " + (snap.s.ecu || ""));
+    setChips(".chip-oh", linkDown.oh && nowMs - linkDown.oh >= LINK_GRACE ? "AWD" : "", "OpenHaldex link: " + (snap.s.oh || ""));
+    setChips(".chip-up", upWaiting ? "↑" + upWaiting : "", upWaiting + " logs waiting to upload");
     var amb = document.querySelectorAll(".amb"), a = snap.v.ambientBar;
     for (i = 0; i < amb.length; i++) amb[i].textContent = a !== undefined ? fmt("bar", a, 3) : "";
     renderReplay();
@@ -2138,7 +2156,7 @@
           dtcs: c.map(function (d) { return { code: d[0], active: !!d[1], confirmed: !!d[2] }; }) };
       }) };
   }
-  var demoLog = { server: "", paired: null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
+  var demoLog = { server: "", paired: /[?&]upwait/.test(location.search) ? "s1-logs" : null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
   var logDevName = "S1 Dash";
   function logState() { return parseOr("logState") || {}; }
   function trackLine() {
@@ -2550,6 +2568,26 @@
   };
 
   // Logger
+  /** Auto-record (#1300): WOT, a map slot, or both. The cruise stalk is the map menu, so old cruise settings mean WOT. */
+  function autoLogMode() { var a = settings.autoLog || "off"; return a === "cruise" || a === "either" ? "pedal" : a; }
+  var AUTO_NAMES = { off: "Off", pedal: "WOT", slot: "Map slot", both: "WOT + map" };
+  var AUTO_BTN = { off: "Off", pedal: "WOT", slot: "Map", both: "Both" };
+  function autoRows() {
+    var cur = autoLogMode(), slot = parseInt(settings.autoLogSlot || "2", 10), names = slotNames();
+    var h = '<div class="row"><span style="white-space:nowrap">Auto-record</span><span class="val"></span>' + ["off", "pedal", "slot", "both"].map(function (k) {
+      return '<span class="btn' + (k === cur ? " on" : "") + '" data-alog="' + k + '">' + AUTO_BTN[k] + "</span>";
+    }).join("") + "</div>";
+    if (cur === "slot" || cur === "both") {
+      h += '<div class="row"><span style="white-space:nowrap">Map slot</span><span class="val"></span>' + [1, 2, 3, 4, 5, 6].map(function (n) {
+        return '<span class="btn' + (n === slot ? " on" : "") + '" data-aslot="' + n + '" title="' + esc(names[n - 1] || "") + '">' + n + "</span>";
+      }).join("") + "</div>";
+      if (settings.mapSlot !== "1") h += '<div class="row dim warn" style="font-size:15px;white-space:normal">Map slot reading is off (Settings › Map slots): it needs that to know which map runs.</div>';
+    }
+    return h + '<div class="row dim" style="font-size:15px;white-space:normal">' +
+      (cur === "off" ? "Records only when you tap the button." :
+       "WOT: each pull over 70 % pedal, 2 s before to 5 s after; pulls under 10 s apart make one log." +
+       (cur !== "pedal" ? " Map: the whole time MAP " + slot + " runs. Switch to it to start a log, away to end it." : "")) + "</div>";
+  }
   var recStart = 0, recShown = "";
   function renderLogger() {
     var info = JSON.parse(B.logInfo());
@@ -2561,13 +2599,8 @@
     $("rec-note").textContent = info.active ? "Recording · " + hz : auto ? "Auto · " + (snap.logWhy || info.why || "trigger") + " · " + hz : "Tap to record";
     if (!info.active && !auto) $("rec-time").textContent = "00:00";
     // Auto-record is chosen right here: WOT (pedal over 70 %) is the one to use when the cruise stalk is the map menu.
-    var AUTO = [["off", "Off"], ["pedal", "WOT"], ["either", "WOT or cruise"]], cur = settings.autoLog === "cruise" ? "either" : (settings.autoLog || "off");
     var ls = typeof B.logState === "function" ? logState() : null;
-    $("log-list").innerHTML =
-      '<div class="row">Auto-record<span class="val"></span>' + AUTO.map(function (o) {
-        return '<span class="btn' + (o[0] === cur ? " on" : "") + '" data-alog="' + o[0] + '">' + o[1] + "</span>";
-      }).join("") + "</div>" +
-      '<div class="row dim" style="font-size:15px;white-space:normal">WOT records each pull by itself, from 2 s before to 2 s after, when the pedal is over 70 %. With a map-switch patch the cruise stalk is the map menu, so use WOT.</div>' +
+    $("log-list").innerHTML = autoRows() +
       '<div class="row" id="lg-folder"><span style="white-space:nowrap">Saved logs</span><span class="val" style="margin-left:16px">' + info.sessions + (ls ? " · copies in " + esc((ls.folder || "Documents/S1Dash/logs").split("/").slice(-2).join("/")) : "") + "</span>" +
         (ls ? '<span class="btn">Change…</span>' : "") + "</div>" +
       (ls ? '<div class="row" id="lg-sync">Upload<span class="val">' + esc(logLine(ls)) + '</span><span class="btn">' + (ls.paired ? "Sync now" : "Set up…") + "</span></div>" +
@@ -2578,6 +2611,8 @@
   $("log-list").addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-alog]");
     if (b) { var v = b.getAttribute("data-alog"); B.setSetting("autoLog", v); settings.autoLog = v; renderLogger(); return; }
+    var sl = e.target.closest && e.target.closest("[data-aslot]");
+    if (sl) { var n = sl.getAttribute("data-aslot"); B.setSetting("autoLogSlot", n); settings.autoLogSlot = n; renderLogger(); return; }
     var row = e.target.closest && e.target.closest("#lg-sync, #lg-simos, #lg-folder");
     if (!row) return;
     var ls = logState();
@@ -2899,7 +2934,8 @@
         unitRow("gSource", "G-force", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]]) +
         unitRow("gpsSource", "GPS", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]])) +
       wide(stat("st-link", "Status", (s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : ""))) +
-      wide(unitRow("autoLog", "Auto-record", [["off", "Off"], ["pedal", "WOT (pedal > 70 %)"], ["either", "WOT or cruise"], ["cruise", "Cruise held"]])) + dragy);
+      wide('<div class="row" data-go="logger">Auto-record<span class="val">' + AUTO_NAMES[autoLogMode()] +
+        (autoLogMode() === "slot" || autoLogMode() === "both" ? " · MAP " + esc(settings.autoLogSlot || "2") : "") + '</span><span class="chev">›</span></div>') + dragy);
 
     if (typeof B.logState === "function") {
       var lg = logState();
@@ -3261,6 +3297,9 @@
     var st = document.querySelectorAll(".hdr .status");
     for (var i = 0; i < st.length; i++) {
       var c = document.createElement("span"); c.className = "mslot"; st[i].insertBefore(c, st[i].firstChild);
+      [["chip warn chip-oh", ""], ["chip warn chip-ecu", ""], ["chip chip-up", "logger"]].forEach(function (c) {
+        var e = document.createElement("span"); e.className = c[0]; if (c[1]) e.setAttribute("data-go", c[1]); st[i].insertBefore(e, st[i].firstChild);
+      });
       var r = document.createElement("span"); r.className = "recchip"; r.setAttribute("data-go", "logger"); st[i].insertBefore(r, st[i].firstChild);
     }
   })();
