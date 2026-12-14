@@ -284,6 +284,27 @@ class MainActivity : Activity() {
             return arr.toString()
         }
 
+        /**
+         * Fault memory export (#1382): the text report and a CSV go to Downloads, then the share sheet opens
+         * with the report, for WhatsApp, mail or notes. Returns where the files went.
+         */
+        @JavascriptInterface fun faultExport(): String {
+            val (txt, csv) = FaultScan.export()
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.UK).format(java.util.Date())
+            val saved = try {
+                listOf("txt" to txt, "csv" to csv).map { (ext, body) ->
+                    val f = java.io.File(cacheDir, "S1Dash-faults-$stamp.$ext"); f.writeText(body)
+                    OhBackups.toDownloads(f, if (ext == "csv") "text/csv" else "text/plain").also { f.delete() }
+                }.joinToString(" and ")
+            } catch (e: Exception) { "not saved: " + (e.message ?: "error") }
+            runOnUiThread {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "S1 Dash fault memory $stamp").putExtra(Intent.EXTRA_TEXT, txt)
+                try { startActivity(Intent.createChooser(send, "Share fault codes")) } catch (_: Exception) {}
+            }
+            return saved
+        }
+
         /** Frees the dongle (only one app can use it) and opens SimosTools. */
         @JavascriptInterface fun openSimosTools(): Boolean {
             val intent = packageManager.getLaunchIntentForPackage("com.app.simostools") ?: return false

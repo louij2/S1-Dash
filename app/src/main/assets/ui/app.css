@@ -58,6 +58,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 .chip.show { display: flex; }
 .chip.warn { color: var(--amber); border-color: rgba(240,168,28,.6); }
 .dtc svg { margin-right: 6px; }
+/* Fault codes like VCDS: number · SAE code, then the text (#1382). */
+.dtc-row .dnum { white-space: nowrap; }
+.dtc-row .dtext { flex: 1; min-width: 0; margin-left: 14px; color: var(--text-dim); font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp { display: none; color: var(--text); font-size: 17px; padding: 2px 10px; border: 1px solid var(--line); border-radius: 3px; white-space: nowrap; cursor: pointer; }
 .cp:active { border-color: var(--red); background: var(--red-dark); }
 .ovr { display: none; color: var(--amber); font-size: 17px; padding: 2px 8px; border: 1px solid rgba(240,168,28,.6); border-radius: 3px; white-space: nowrap; }

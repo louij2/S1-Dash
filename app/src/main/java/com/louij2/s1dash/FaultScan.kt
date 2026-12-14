@@ -179,13 +179,18 @@ object FaultScan {
                 .put("id", ids[m.addr]?.let { String.format("%03X", it) } ?: "")
                 .put("state", r?.optString("state") ?: if (!m.uds) "vcds" else if (ids[m.addr] == null) "unknown" else "")
                 .put("count", r?.optInt("count", -1) ?: -1).put("at", r?.optLong("at") ?: 0)
-                .put("dtcs", r?.optJSONArray("dtcs") ?: JSONArray()).put("msg", r?.optString("msg") ?: ""))
+                .put("dtcs", VagDtc.enrich(m.addr, r?.optJSONArray("dtcs"))).put("msg", r?.optString("msg") ?: ""))
         }
         JSONObject().put("busy", busy).put("progress", progress).put("notice", notice).put("force", forceable).put("at", lastScanAt)
             .put("probe", DataHub.prefs.getString(P_PROBE, "") ?: "").put("modules", mods).toString()
     }
 
     private fun put(addr: String, o: JSONObject) = synchronized(lock) { results.put(addr, o) }
+
+    /** Text report and CSV of every module's last result (#1382). */
+    fun export(): Pair<String, String> = synchronized(lock) {
+        VagDtc.export(MODULES.filter { it.uds }.map { Triple(it.addr, it.name, results.optJSONObject(it.addr)) }, null)
+    }
 
     private fun persist(kind: String, touched: List<String>) {
         val ctx = app ?: return
@@ -194,7 +199,9 @@ object FaultScan {
             if (kind == "scan") lastScanAt = now
             try { File(ctx.filesDir, "faults-last.json").writeText(JSONObject().put("at", lastScanAt).put("modules", results).toString()) } catch (_: Exception) {}
             val mods = JSONArray()
-            touched.forEach { a -> results.optJSONObject(a)?.let { r -> mods.put(JSONObject(r.toString()).put("addr", a).put("name", module(a)?.name ?: a)) } }
+            touched.forEach { a -> results.optJSONObject(a)?.let { r ->
+                mods.put(JSONObject(r.toString()).put("addr", a).put("name", module(a)?.name ?: a).put("dtcs", VagDtc.enrich(a, r.optJSONArray("dtcs"))))
+            } }
             val rec = JSONObject().put("ts", now).put("kind", kind).put("modules", mods)
             try {
                 File(ctx.filesDir, "faults-history.jsonl").appendText(rec.toString() + "\n")

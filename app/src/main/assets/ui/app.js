@@ -413,6 +413,7 @@
       faultScan: function () { demoFault.busy = "scan"; setTimeout(function () { demoFault.busy = ""; demoFault.at = Date.now(); }, 2500); return true; },
       faultProbe: function () { demoFault.busy = "probe"; setTimeout(function () { demoFault.busy = ""; }, 2500); return true; },
       faultClear: function (w) { demoFault.cleared[w] = true; return true; },
+      faultExport: function () { return "Downloads/S1Dash-faults-demo.txt and Downloads/S1Dash-faults-demo.csv"; },
       logStart: function () { logging = true; logAt = Date.now(); }, logStop: function () { logging = false; },
       logInfo: function () { return JSON.stringify({ active: logging, auto: !logging && autoRec, why: "WOT", sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
       pairedDevices: function () { return JSON.stringify([{ name: "OBDII", mac: "00:1D:A5:68:98:8A" }, { name: "BLE_TO_ISOTP20", mac: "24:0A:C4:11:22:33" }]); },
@@ -2143,7 +2144,9 @@
       ["16", "Steering column", 0, 1], ["17", "Instruments", 1, 1], ["20", "High beam assist", 0, 1], ["22", "All-wheel drive", 1, 1], ["25", "Immobiliser", 0, 1],
       ["2B", "Steering column lock", 0, 1], ["44", "Power steering", 0, 1], ["55", "Headlight range", 0, 1], ["09", "Body control", 0, 0], ["19", "Gateway", 0, 0],
       ["42", "Driver's door", 0, 0], ["47", "Sound system", 0, 0], ["52", "Passenger door", 0, 0], ["5F", "MMI", 0, 0], ["62", "Rear left door", 0, 0], ["72", "Rear right door", 0, 0]];
-    var codes = { "01": [["P3019-00", 0, 1], ["U0155-00", 0, 1]], "03": [["C0040-00", 0, 1]], "44": [["U0415-00", 1, 1]], "55": [["B10A3-11", 0, 0]] };
+    // [VCDS number, SAE code, text, active, confirmed], as the bridge sends them after #1382
+    var codes = { "01": [[21388, "P3019-00", "Valve for Exhaust Flap 1 (N321): Open Circuit", 0, 1], [19868, "U0155-00", "No Communication with Instrument Cluster", 0, 1]],
+      "03": [[48, "U1121-00", "Databus: Missing Message", 1, 1]], "44": [[1072640, "U1122-00", "Databus: Implausible Message", 0, 1]], "55": [[82, "U1111-00", "Function Restricted due to Missing Message(s)", 0, 0]] };
     var busy = demoFault.busy;
     return { busy: busy, progress: busy === "scan" ? "03 ABS / ESC (2/14)" : busy === "probe" ? "asking 713 for 03 (2/13)" : "", at: demoFault.at, probe: "",
       // ?noecudata: a Clear refused because no revs or speed came in, to try "clear anyway"
@@ -2153,7 +2156,7 @@
         var c = demoFault.cleared[m[0]] || demoFault.cleared.all ? [] : (codes[m[0]] || []);
         return { addr: m[0], name: m[1], critical: !!m[2], uds: !!m[3], id: "", state: !m[3] ? "vcds" : m[0] === "20" ? "notfound" : c.length ? "faults" : "ok",
           count: !m[3] || m[0] === "20" ? -1 : c.length, at: demoFault.at, msg: "",
-          dtcs: c.map(function (d) { return { code: d[0], active: !!d[1], confirmed: !!d[2] }; }) };
+          dtcs: c.map(function (d) { return { code: d[1], num: d[0], sae: d[1], text: d[2], active: !!d[3], confirmed: !!d[4] }; }) };
       }) };
   }
   var demoLog = { server: "", paired: /[?&]upwait/.test(location.search) ? "s1-logs" : null, pending: 3, last: 0, msg: "not paired", running: false, simos: null, folder: "Documents/S1Dash/logs" };
@@ -2469,7 +2472,10 @@
   }
   function faultCodes(m) {
     var h = (m.dtcs || []).map(function (d) {
-      return '<div class="row">' + esc(d.code) + '<span class="val">' + (d.active ? "active" : d.confirmed ? "stored" : "intermittent") + "</span></div>";
+      // Like VCDS: the VW fault number, the SAE code, the text (#1382). An older bridge only sends code.
+      var head = d.num !== undefined ? d.num + (d.sae ? " · " + d.sae : "") : d.code;
+      return '<div class="row dtc-row"><span class="dnum">' + esc(head) + "</span>" + (d.text ? '<span class="dtext">' + esc(d.text) + "</span>" : "") +
+        '<span class="val">' + (d.active ? "active" : d.confirmed ? "stored" : "intermittent") + "</span></div>";
     }).join("");
     if (!h) h = '<div class="row dim">' + (m.count === 0 ? "No fault codes" : m.state === "unknown" ? "Not found yet: Find… looks for it" :
       m.state === "notfound" ? "Didn't answer: VCDS reaches it, S1 Dash may not" : !m.at ? "Not scanned yet" : esc(m.msg || "No codes read")) + "</div>";
@@ -2499,6 +2505,7 @@
       h += hxGroup(v);
       var old = fs.modules.filter(function (m) { return !m.uds; }).map(function (m) { return m.addr + " " + m.name; });
       h += '<div class="row dim" style="font-size:15px;white-space:normal">VCDS only (older protocol the bridge can\'t speak): ' + esc(old.join(", ")) + "</div>";
+      if (typeof B.faultExport === "function" && fs.at) h += '<div class="row" id="f-export">Export the codes<span class="sub">share as text · text + CSV in Downloads</span><span class="chev">›</span></div>';
       // Refused only because no revs or speed came in: the driver can say the engine is off.
       if (fs.force && !fs.busy) h = h.replace('<div class="row head', '<div class="row" id="f-anyway">The engine is off: clear anyway<span class="chev">›</span></div><div class="row head');
       $("fault-list").innerHTML = h;
@@ -2507,6 +2514,10 @@
           function () { faultGo(typeof B.faultClearAnyway === "function" ? B.faultClearAnyway(fs.force) : B.faultClear(fs.force)); });
       };
       $("f-pick").onclick = faultPick;
+      if ($("f-export")) $("f-export").onclick = function () {
+        var where = B.faultExport();
+        openModal("Fault codes exported", "Saved: " + where + ". Pick an app in the share sheet to send the list.", "", null, null);
+      };
       $("f-probe").onclick = faultProbeAsk;
     }
     var heads = document.querySelectorAll("#fault-list .head");

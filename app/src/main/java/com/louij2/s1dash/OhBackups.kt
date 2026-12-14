@@ -90,13 +90,13 @@ object OhBackups {
     }
 
     /** A copy in Downloads, for the OpenHaldex page's Import. Returns where it went. */
-    fun toDownloads(f: File): String {
+    fun toDownloads(f: File, mime: String = "application/json"): String {
         val bytes = f.readBytes()
         if (Build.VERSION.SDK_INT >= 29) {
             val r = ctx.contentResolver
             val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, f.name)
-                put(MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(MediaStore.Downloads.MIME_TYPE, mime)
             }) ?: throw IllegalStateException("Downloads is unavailable")
             r.openOutputStream(uri)!!.use { it.write(bytes) }
             return "Downloads/${f.name}"
