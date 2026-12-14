@@ -32,8 +32,13 @@ object MediaNav {
     @Volatile var art: String = ""
         private set
     @Volatile private var artKey = ""
-    @Volatile private var nav: JSONObject? = null
-    @Volatile private var navKey: String? = null
+    /** Every live route notification by key: one app can have several (route, "rerouting", location sharing). */
+    private class Route(val json: JSONObject, val hasDist: Boolean, val at: Long)
+    private val routes = java.util.concurrent.ConcurrentHashMap<String, Route>()
+    /** What the navigation apps posted lately and what S1 Dash made of it, for "What S1 Dash can see" and navlog.txt. */
+    private val navLog = java.util.ArrayDeque<String>()
+    @Volatile private var logFile: java.io.File? = null
+    @Volatile private var rebindAt = 0L
     private val main = Handler(Looper.getMainLooper())
 
     fun allowed(ctx: Context): Boolean =
@@ -144,30 +149,69 @@ object MediaNav {
             n.category == Notification.CATEGORY_NAVIGATION
     }
 
+    /** Worth logging: a navigation app, a navigation notification, or the app that shows CarPlay (#1437). */
+    private fun watched(sbn: StatusBarNotification) = sbn.packageName in NavParse.APPS ||
+        sbn.notification.category == Notification.CATEGORY_NAVIGATION || AppSwitch.looksLikeCarPlay(sbn.packageName, "")
+
     fun posted(ctx: Context, sbn: StatusBarNotification) {
-        if (!isNav(sbn)) return
+        if (sbn.packageName.startsWith("com.louij2.s1dash")) return
         val e = sbn.notification.extras
-        val p = NavParse.parse(e.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString(),
-            e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()) ?: return
-        navKey = sbn.key
-        nav = JSONObject().put("app", label(ctx, sbn.packageName)).put("dist", p.dist).put("meters", p.meters ?: -1)
+        val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString()
+        val sub = e.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()
+        val nav = isNav(sbn)
+        val p = if (nav) NavParse.parse(title, text, sub) else null
+        // An app's other ongoing notifications ("Location sharing", "Waze is running") aren't the route: only
+        // a navigation-category notification may go without a distance.
+        val route = p != null && (p.meters != null || p.turn == "arrive" || sbn.notification.category == Notification.CATEGORY_NAVIGATION)
+        if (watched(sbn)) log(ctx, "${sbn.packageName} ${sbn.notification.category ?: "-"}${if ((sbn.notification.flags and Notification.FLAG_ONGOING_EVENT) != 0) " ongoing" else ""}" +
+            " | ${title.orEmpty()} | ${text.orEmpty()} | ${sub.orEmpty()} -> " +
+            (if (route) "${p!!.dist.ifEmpty { "no distance" }} · ${p.turn} · ${p.instruction}" else if (!nav) "not a route" else "skipped: no distance"))
+        if (!route) { routes.remove(sbn.key); return }
+        routes[sbn.key] = Route(JSONObject().put("app", label(ctx, sbn.packageName)).put("dist", p!!.dist).put("meters", p.meters ?: -1)
             .put("instruction", p.instruction).put("eta", p.eta).put("remain", p.remain).put("turn", p.turn)
-            .put("at", System.currentTimeMillis())
+            .put("at", System.currentTimeMillis()), p.meters != null, System.currentTimeMillis())
     }
 
-    fun removed(sbn: StatusBarNotification) {
-        if (sbn.key == navKey) { nav = null; navKey = null }
+    fun removed(sbn: StatusBarNotification) { routes.remove(sbn.key) }
+
+    /** The route to show: one with a distance before one without, then the newest. */
+    fun navInfo(): String = routes.values.maxWithOrNull(compareBy<Route>({ it.hasDist }, { it.at }))?.json?.toString() ?: ""
+
+    fun clearNav() = routes.clear()
+
+    private fun log(ctx: Context, line: String) {
+        val l = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + " " + line.replace('\n', ' ')
+        synchronized(navLog) {
+            if (navLog.peekLast()?.substring(9) == l.substring(9)) return // the same update again
+            navLog.addLast(l)
+            while (navLog.size > 40) navLog.removeFirst()
+        }
+        // Also on the device for ADB (Android/data/com.louij2.s1dash/files/navlog.txt): street names stay on it.
+        try {
+            val f = logFile ?: ctx.getExternalFilesDir(null)?.let { java.io.File(it, "navlog.txt") }?.also { logFile = it } ?: return
+            if (f.length() > 512_000) f.writeText(f.readLines().takeLast(1500).joinToString("\n", postfix = "\n"))
+            f.appendText(java.text.SimpleDateFormat("yyyy-MM-dd ", java.util.Locale.UK).format(java.util.Date()) + l + "\n")
+        } catch (_: Exception) {}
     }
 
-    fun navInfo(): String = nav?.toString() ?: ""
-
-    fun clearNav() { nav = null; navKey = null }
+    /**
+     * Android sometimes leaves a notification listener unbound after an update, a crash or a low-memory kill
+     * and only binds it again at the next restart: then the route never shows (#1437). Ask again, at most once a minute.
+     */
+    fun ensureBound(ctx: Context) {
+        if (S1NotificationListener.instance != null || !allowed(ctx)) return
+        val now = SystemClock.elapsedRealtime()
+        if (rebindAt != 0L && now - rebindAt < 60_000) return
+        rebindAt = now
+        try { NotificationListenerService.requestRebind(ComponentName(ctx, S1NotificationListener::class.java)) } catch (_: Exception) {}
+    }
 
     // ---------------- what S1 Dash can see, for the sources screen ----------------
     /** Every player and ongoing notification, so a head unit's CarPlay app can be checked for a song or route. */
     fun sources(ctx: Context): String {
-        val o = JSONObject().put("allowed", allowed(ctx))
+        val o = JSONObject().put("allowed", allowed(ctx)).put("connected", S1NotificationListener.instance != null)
+        o.put("navLog", JSONArray(synchronized(navLog) { navLog.toList().takeLast(15).reversed() }))
         val players = JSONArray()
         try {
             sessions?.getActiveSessions(component)?.forEach { c ->
@@ -211,6 +255,7 @@ class S1NotificationListener : NotificationListenerService() {
     override fun onListenerConnected() {
         instance = this
         MediaNav.start(this)
+        MediaNav.clearNav()
         try { activeNotifications?.forEach { MediaNav.posted(this, it) } } catch (_: Exception) {}
     }
 
@@ -218,6 +263,7 @@ class S1NotificationListener : NotificationListenerService() {
         instance = null
         MediaNav.stop()
         MediaNav.clearNav()
+        try { requestRebind(ComponentName(this, S1NotificationListener::class.java)) } catch (_: Exception) {}
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {

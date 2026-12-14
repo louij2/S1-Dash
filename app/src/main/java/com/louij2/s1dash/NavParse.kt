@@ -9,12 +9,19 @@ object NavParse {
     data class Nav(val dist: String, val meters: Int?, val instruction: String, val eta: String, val remain: String, val turn: String)
 
     /** Apps whose ongoing notification is the route; any app's "navigation" category notification counts too. */
-    val APPS = setOf("com.google.android.apps.maps", "com.waze", "net.osmand", "net.osmand.plus", "com.here.app.maps",
-        "com.sygic.aura", "com.mapfactor.navigator", "cz.seznam.mapy", "ru.yandex.yandexnavi", "com.tomtom.gplay.navapp")
+    val APPS = setOf("com.google.android.apps.maps", "com.google.android.apps.mapslite", "com.waze", "net.osmand", "net.osmand.plus",
+        "com.here.app.maps", "com.sygic.aura", "com.mapfactor.navigator", "cz.seznam.mapy", "ru.yandex.yandexnavi",
+        "com.tomtom.gplay.navapp", "com.tomtom.amigo", "com.generalmagic.magicearth", "app.organicmaps", "app.comaps",
+        "com.huawei.maps.app", "com.autonavi.amapauto", "com.autonavi.minimap", "com.baidu.BaiduMap", "com.alk.copilot.mapviewer")
 
-    private val DIST = Regex("""(?i)(?<![\d.,])(\d+(?:[.,]\d+)?)\s?(km|m|mi|ft|yd|miles?|yards?|feet|metres?|meters?)\b""")
-    private val CLOCK = Regex("""\b([01]?\d|2[0-3])[:.]([0-5]\d)(?:\s?(?:am|pm|AM|PM)\b)?""")
-    private val DURATION = Regex("""(?i)\b(\d+\s?(?:h|hr|hrs|hours?)\s?)?\d+\s?(?:min|mins|minutes?)\b""")
+    // Maps put a no-break or narrow no-break space between number and unit ("300\u00A0m"), which plain \s doesn't match on the JVM.
+    private const val SP = """[\s\u00A0\u202F]"""
+
+    private val DIST = Regex("""(?i)(?<![\d.,])(\d+(?:[.,]\d+)?|\d*[¼½¾])$SP?(km|m|mi|ft|yd|miles?|yards?|feet|metres?|meters?)\b""")
+    /** "Turn left in 300 m": a distance after "in", anywhere in the line. */
+    private val IN_DIST = Regex("""(?i)\bin$SP+${DIST.pattern.removePrefix("(?i)")}""")
+    private val CLOCK = Regex("""\b([01]?\d|2[0-3])[:.]([0-5]\d)(?:$SP?(?:am|pm|AM|PM)\b)?""")
+    private val DURATION = Regex("""(?i)\b(\d+$SP?(?:h|hr|hrs|hours?)$SP?)?\d+$SP?(?:min|mins|minutes?)\b""")
 
     fun parse(title: String?, text: String?, sub: String?): Nav? {
         val t = title.orEmpty().trim()
@@ -24,21 +31,28 @@ object NavParse {
         // The distance to the turn is usually the whole title ("300 m"); sometimes it leads the text.
         val inTitle = DIST.find(t)?.takeIf { it.range.first == 0 }
         val inText = if (inTitle == null) DIST.find(x)?.takeIf { it.range.first == 0 } else null
-        val d = inTitle ?: inText
+        val inside = if (inTitle == null && inText == null) IN_DIST.find(t) ?: IN_DIST.find(x) else null
+        val d = inTitle ?: inText ?: inside?.let { DIST.find(it.value) }
         val instruction = when {
-            inTitle != null -> (t.substring(inTitle.range.last + 1).trim(' ', '·', '-', ',').ifEmpty { x })
-            inText != null -> (x.substring(inText.range.last + 1).trim(' ', '·', '-', ',').ifEmpty { t })
+            inTitle != null -> (t.substring(inTitle.range.last + 1).trim(*TRIM).ifEmpty { x })
+            inText != null -> (x.substring(inText.range.last + 1).trim(*TRIM).ifEmpty { t })
+            // "Turn left in 300 m onto X": the turn without its distance, which the display shows on its own
+            inside != null -> listOf(t, x).filter { it.isNotEmpty() }.joinToString(" · ").replace(inside.value, "")
+                .replace(Regex("""$SP{2,}"""), " ").trim(*TRIM)
             else -> listOf(t, x).filter { it.isNotEmpty() }.joinToString(" · ")
         }.trim()
         val all = "$s $x $t"
         val eta = CLOCK.find(s)?.value ?: CLOCK.find(all)?.value ?: ""
         val remain = listOfNotNull(DURATION.find(s)?.value, DIST.find(s)?.value).joinToString(" · ")
-        return Nav(d?.value?.replace(Regex("""\s+"""), " ").orEmpty(), d?.let { meters(it.groupValues[1], it.groupValues[2]) },
+        return Nav(d?.value?.replace(Regex("""$SP+"""), " ").orEmpty(), d?.let { meters(it.groupValues[1], it.groupValues[2]) },
             instruction, eta, remain, turn(instruction))
     }
 
+    private val TRIM = charArrayOf(' ', '\u00A0', '\u202F', '·', '-', ',')
+
     fun meters(n: String, unit: String): Int? {
-        val v = n.replace(',', '.').toDoubleOrNull() ?: return null
+        val frac = when (n.lastOrNull()) { '¼' -> 0.25; '½' -> 0.5; '¾' -> 0.75; else -> null }
+        val v = if (frac != null) (n.dropLast(1).toIntOrNull() ?: 0) + frac else n.replace(',', '.').toDoubleOrNull() ?: return null
         val u = unit.lowercase()
         val m = when {
             u == "km" -> v * 1000

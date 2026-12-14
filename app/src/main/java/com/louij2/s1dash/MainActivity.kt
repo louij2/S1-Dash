@@ -83,6 +83,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         permsChanged()
+        MediaNav.ensureBound(this)
         hideSystemBars()
         Updater.maybeCheck(this)
         // Back from SimosTools: take the dongle again. Not after a flash hand-off,
