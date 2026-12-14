@@ -48,6 +48,8 @@ shot trips.png          800,480   "screen=trips&trackCar=1"
 shot logger.png         800,480   "screen=logger&autoLog=pedal"
 shot logger-auto.png    800,480   "screen=logger&autoLog=pedal&autorec"   # blue dot: auto-record caught a WOT pull
 shot perf-autorec.png   800,480   "screen=perf&autorec"                    # the blue WOT chip in the top bar
+shot logger-slot.png    800,480   "screen=logger&autoLog=both&autoLogSlot=2"   # auto-record on WOT and while MAP 2 runs
+shot perf-chips.png     800,480   "screen=perf&autorec&ecudown&ohdown&upwait"  # every top bar chip at once
 shot faults.png         800,480   "screen=faults"
 
 # Settings: the page list, then the pages

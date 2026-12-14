@@ -50,7 +50,8 @@ object DataHub {
         "bridgePassword" to "",       // the bridge's adapter password as set in SimosTools; empty = its default
         "dtcIndicator" to "1",
         "boostTarget" to "1.8",       // expected peak boost, bar, marked on the dial
-        "autoLog" to "pedal",         // off | cruise | pedal | either: record on its own, like SimosTools (#1038). WOT by default: with a map-switch patch the cruise stalk is the map menu
+        "autoLog" to "pedal",         // off | pedal | slot | both: record on its own (#1038, #1300). WOT by default; old cruise/either mean WOT (the stalk is the map menu)
+        "autoLogSlot" to "2",         // the map slot that records the whole time it runs (autoLog slot / both)
         "carplayPkg" to "",           // the head unit's CarPlay app, picked in Settings (#1060)
         "carplayName" to "",
         "returnBubble" to "1",        // floating "S1" button over other apps to come back
@@ -133,7 +134,7 @@ object DataHub {
     fun setSetting(key: String, value: String) {
         if (key !in DEFAULTS) return
         prefs.edit().putString(key, value).apply()
-        if (key == "autoLog") AutoLogger.restart()
+        if (key == "autoLog" || key == "autoLogSlot") AutoLogger.restart()
         if (key == "stayConnected") KeepAliveService.apply(appContext)
         if (key == "adbHome") AdbHome.kick(appContext, if (value == "1") "switched on" else "switched off")
         if (key == "demo" && value != "2") Replay.close()
@@ -462,7 +463,7 @@ object DataHub {
     object AutoLogger {
         @Volatile var recording = false
             private set
-        /** What started the recording in progress: "WOT" or "cruise". */
+        /** What started the recording in progress: "WOT" or "MAP 2". */
         @Volatile var cause = ""
             private set
         @Volatile var since = 0L
@@ -485,7 +486,7 @@ object DataHub {
             recording = false
             armed = false
             if (!running) return
-            val trigger = LogTrigger(setting("autoLog"))
+            val trigger = LogTrigger(setting("autoLog"), setting("autoLogSlot").toIntOrNull())
             armed = trigger.armed
             if (!armed) return
             thread = Thread({ run(trigger) }, "auto-logger").also { it.start() }
@@ -493,6 +494,7 @@ object DataHub {
 
         private fun run(trigger: LogTrigger) {
             val lead = ArrayDeque<Pair<Long, String>>()
+            val gap = ArrayList<Pair<Long, String>>()   // rows after the tail, kept only if another pull joins
             var out: FileWriter? = null
             var t0 = 0L
             var seen = -1L
@@ -501,7 +503,12 @@ object DataHub {
                     val now = System.currentTimeMillis()
                     val row = logValues()
                     // Never records a replay: those readings came from a log already.
-                    val on = !Logger.active && !replaying && trigger.recording(now, liveGet("cruise"), liveGet("pedal"))
+                    val slotNow = liveGet("mapSlotRaw")?.let { MapSlot.slot(it.toInt(), setting("mapSlotBase").toIntOrNull() ?: 0) }
+                    val st = if (Logger.active || replaying) LogTrigger.State.IDLE else trigger.update(now, liveGet("pedal"), slotNow)
+                    val on = st == LogTrigger.State.ON
+                    if (st == LogTrigger.State.GAP && out != null) { gap.add(now to row); seen = EcuClock.nextRow(seen); continue }
+                    if (on && out != null && gap.isNotEmpty()) { for ((t, r) in gap) out.write((t - t0).toString() + r + "\n"); gap.clear() }
+                    if (!on) gap.clear()
                     if (on && out == null) {
                         out = FileWriter(File(Logger.dir(), logName("s1dash_auto_")))
                         out.write(logHeader())
@@ -511,9 +518,12 @@ object DataHub {
                         cause = trigger.cause; since = t0
                         recording = true
                     }
+                    if (out != null && !on) {
+                        // Over 10 s since the last pull (or a manual recording / replay took over): the held-back rows go.
+                        out.close(); out = null; recording = false; LogSync.kick(appContext)
+                    }
                     if (out != null) {
                         out.write((now - t0).toString() + row + "\n")
-                        if (!on) { out.close(); out = null; recording = false; LogSync.kick(appContext) }
                     } else if (replaying) {
                         lead.clear()
                     } else {
