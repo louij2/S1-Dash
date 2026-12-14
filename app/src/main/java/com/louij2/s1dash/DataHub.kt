@@ -29,6 +29,9 @@ object DataHub {
     @Volatile var boostPeak: Double = 0.0
     @Volatile var ecuPart: String? = null       // spare part number, 0xF187
     @Volatile var ecuFlashLog: String? = null   // flash record, 0xF15B; empty = couldn't be read
+    @Volatile var ecuInfo: Map<String, String> = emptyMap()   // #1039: the identification DIDs, by EcuInfo key
+    @Volatile var ecuInfoAt = 0L
+    @Volatile var ecuInfoBusy = false
 
     lateinit var prefs: SharedPreferences
         private set
@@ -86,6 +89,7 @@ object DataHub {
         "logServer" to "",            // s1-logs server for the log uploader (#947); set by pairing
         "logTune" to "",              // optional tune label sent with each log
         "mapSlot" to "0",             // read the switch patch's map slot through HSL (3E); off for ECUs without the patch
+        "mapSlotAuto" to "1",         // try HSL once per connection and switch mapSlot on when it answers; 0 once the user switches it off
         "mapSlotBase" to "0",         // the raw value for slot 1 (0 as the patch's code suggests)
         "mapSlotNames" to "",         // the six slot names, | separated; blank = the defaults
         "engPages" to "",             // Engine data pages and their tiles (JSON); blank = the default four

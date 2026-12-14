@@ -49,6 +49,8 @@ class EcuPoller(
     private var slotAt = 0L
     private var slotGaveUpAt = 0L
     private var connectedAt = 0L
+    private var infoDone = false       // ECU information read on this connection
+    private var autoProbed = false     // the one HSL try with map slot reading off, on this connection
     @Volatile private var slotRetry = false
 
     /** Settings › Map slots › Test HSL now: forget earlier failures and set the table up again at once. */
@@ -95,6 +97,26 @@ class EcuPoller(
     fun faultProbe(sweep: Boolean) = commands.offer { t -> FaultScan.probe(t, sweep) }
     fun faultClear(which: String, anyway: Boolean = false) = commands.offer { t -> FaultScan.clear(t, which, anyway) }
 
+    /** ECU information page (#1039): read the identification DIDs and the flash record again now. */
+    fun readInfo() = commands.offer { t -> readEcuInfo(t) }
+
+    /** Identification DIDs + flash record F15B, gently (a pause between requests). Read-only. */
+    private fun readEcuInfo(t: UdsTransport) {
+        DataHub.ecuInfoBusy = true
+        try {
+            val m = LinkedHashMap<String, String>()
+            for ((did, key, _) in EcuInfo.DIDS) {
+                readDid(t, did)?.let { EcuInfo.text(it) }?.takeIf { it.isNotEmpty() }?.let { m[key] = it }
+                Thread.sleep(INFO_GAP_MS)
+            }
+            m["part"]?.let { DataHub.ecuPart = it }
+            readDid(t, 0xF15B)?.let { DataHub.ecuFlashLog = it.joinToString("") { b -> "%02x".format(b) } }
+            DataHub.ecuInfo = m
+            DataHub.ecuInfoAt = System.currentTimeMillis()
+            infoDone = true
+        } finally { DataHub.ecuInfoBusy = false }
+    }
+
     /** The ECU's software number and flash record, for the checks around a flash. Multi-frame, so ELM adapters may not manage them. */
     fun readIdentity() = commands.offer { t ->
         readDid(t, 0xF187)?.let { DataHub.ecuPart = String(it, Charsets.ISO_8859_1).trim() }
@@ -137,7 +159,7 @@ class EcuPoller(
                     }
                     transport = t
                     misses = 0
-                    slotTable = false; slotFails = 0; slotGaveUpAt = 0L
+                    slotTable = false; slotFails = 0; slotGaveUpAt = 0L; infoDone = false; autoProbed = false
                     connectedAt = System.currentTimeMillis()
                     guard.reset()
                     multiOk = true
@@ -169,6 +191,7 @@ class EcuPoller(
                     DataHub.status.remove("ecuRate")
                     // The map slot is wanted with the engine off too (ignition on, parked): gently, after the ignition-on settle.
                     readMapSlot(t, cold = true)
+                    if (!infoDone && System.currentTimeMillis() - connectedAt > INFO_AFTER_MS) readEcuInfo(t)
                     if (!guard.warm) Thread.sleep(PollGuard.PROBE_EVERY_MS)
                     continue
                 }
@@ -202,6 +225,7 @@ class EcuPoller(
                 misses = 0
                 backoff.reset()
                 readMapSlot(t, cold = false)
+                if (!infoDone && System.currentTimeMillis() - connectedAt > INFO_AFTER_MS) readEcuInfo(t)
                 if (System.currentTimeMillis() - lastDtcCount > 30_000L) {
                     lastDtcCount = System.currentTimeMillis()
                     readDtcCount(t)
@@ -233,7 +257,8 @@ class EcuPoller(
      * answered and try again a minute later.
      */
     private fun readMapSlot(t: UdsTransport, cold: Boolean) {
-        if (DataHub.setting("mapSlot") != "1" || adapter != "bridge") { DataHub.status.remove("mapSlot"); return }
+        if (adapter != "bridge") { DataHub.status.remove("mapSlot"); return }
+        if (DataHub.setting("mapSlot") != "1") { autoProbeHsl(t); return }
         val now = System.currentTimeMillis()
         if (slotRetry) { slotRetry = false; slotTable = false; slotFails = 0; slotGaveUpAt = 0L; slotAt = 0L }
         if (cold && now - connectedAt < COLD_SETTLE_MS) { DataHub.status["mapSlot"] = "starting"; return }
@@ -246,7 +271,7 @@ class EcuPoller(
             val req = MapSlot.table()
             val r = send(t, req, 800)
             DataHub.status["mapSlotReply"] = MapSlot.describe(r)
-            if (MapSlot.tableTaken(r, req)) { slotTable = true; DataHub.status["mapSlot"] = "HSL found, reading" }
+            if (MapSlot.tableTaken(r, req)) { slotTable = true; DataHub.status["mapSlot"] = "HSL found, reading"; EcuInfo.learnHsl() }
             else if (++slotFails >= 3) { slotGaveUpAt = now; DataHub.status["mapSlot"] = "no HSL: " + MapSlot.describe(r) + " (tries again in a minute)" }
             else DataHub.status["mapSlot"] = "setting up HSL (" + MapSlot.describe(r) + ")"
             return
@@ -264,6 +289,28 @@ class EcuPoller(
         DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw"), 4_000)
         DataHub.put("mapSlotRaw", v.first.toDouble())
         DataHub.put("mapMenuRaw", v.second.toDouble())
+    }
+
+    /**
+     * Map slot reading is off: once per connection (after the ignition-on settle) ask HSL once. If it
+     * answers, this ECU has the HSL patch, so switch map slot reading on by itself and remember the
+     * running build as an HSL build. Not again once the user has switched it off.
+     */
+    private fun autoProbeHsl(t: UdsTransport) {
+        DataHub.status.remove("mapSlot")
+        if (autoProbed || DataHub.setting("mapSlotAuto") == "0" || System.currentTimeMillis() - connectedAt < INFO_AFTER_MS) return
+        val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
+        if (kmh != null && kmh > 1) return
+        autoProbed = true
+        val req = MapSlot.table()
+        val r = send(t, req, 800)
+        DataHub.status["mapSlotReply"] = MapSlot.describe(r)
+        if (MapSlot.tableTaken(r, req)) {
+            slotTable = true; slotFails = 0
+            DataHub.setSetting("mapSlot", "1")
+            DataHub.status["mapSlot"] = "HSL found: map slot reading switched on"
+            EcuInfo.learnHsl()
+        }
     }
 
     /** Waits as long as the ceiling needs, then sends. Every request to the ECU goes through here. */
@@ -367,6 +414,8 @@ class EcuPoller(
     companion object {
         const val MISSES_BEFORE_RECONNECT = 3
         const val COLD_SETTLE_MS = 5_000L
+        const val INFO_AFTER_MS = 8_000L     // ECU information + the HSL try wait this long after connecting (#767)
+        const val INFO_GAP_MS = 150L
         const val SLOT_RETRY_MS = 60_000L
         const val MISS_RETRY_MS = 500L
         /** Worked out from polled values each cycle, so they stay as current as the fast list. */

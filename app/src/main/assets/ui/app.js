@@ -414,6 +414,11 @@
       faultProbe: function () { demoFault.busy = "probe"; setTimeout(function () { demoFault.busy = ""; }, 2500); return true; },
       faultClear: function (w) { demoFault.cleared[w] = true; return true; },
       mapSlotRetry: function () { return true; },
+      // made-up identification (no real VIN in the public repo)
+      ecuInfo: function () { return JSON.stringify({ at: Date.now() - 60000, busy: false, rows: [{ key: "part", label: "Part number", value: "8X0906259" }, { key: "sw", label: "Software version", value: "0003" },
+        { key: "hw", label: "Hardware number", value: "06K907425B" }, { key: "engine", label: "Engine code", value: "CWZA" }, { key: "asam", label: "ASAM / ODX file", value: "EV_ECM20TFS0208X0906259" }, { key: "vin", label: "VIN", value: "WAUZZZ8X0XX000000" }],
+        flashes: [{ date: "2026-12-14", cal: "V02C", asw: "3F", check: "A1", hsl: true }, { date: "2026-12-09", cal: "V01A", asw: "3F", check: "77", hsl: true }, { date: "2026-11-13", cal: "SC8H", asw: "C4", check: "0E", hsl: false }] }); },
+      ecuInfoRead: function () { return true; },
       faultExport: function () { return "Downloads/S1Dash-faults-demo.txt and Downloads/S1Dash-faults-demo.csv"; },
       logStart: function () { logging = true; logAt = Date.now(); }, logStop: function () { logging = false; },
       logInfo: function () { return JSON.stringify({ active: logging, auto: !logging && autoRec, why: "WOT", sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
@@ -1164,6 +1169,7 @@
     }
   }
   function renderCommon() {
+    if (settings.mapSlot !== "1" && /^HSL found: map slot reading switched on/.test(snap.s.mapSlot || "")) settings.mapSlot = "1";
     renderSlot();
     var d = new Date(), clock = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
     var els = document.querySelectorAll(".clock");
@@ -2905,6 +2911,21 @@
       (settings.stayConnected !== undefined ? toggle("stayConnected", "Stay connected behind CarPlay") : "") +
       link("set-simos", "Open SimosTools", "frees the dongle", "↗"));
 
+    // #1039: ECU information, read-only, like SimosTools' Get ECU Information, plus the flash record.
+    var ei = typeof B.ecuInfo === "function" ? parseOr("ecuInfo") : null;
+    if (ei) {
+      var eiRows = (ei.rows || []).map(function (r) { return wide(stat("ei-" + r.key, r.label, r.value)); }).join("");
+      var eiFl = (ei.flashes || []).map(function (f, i) {
+        return wide('<div class="row' + (i ? " dim" : "") + '">' + (i ? "Earlier flash" : "Last flash") + '<span class="val">' + esc(f.date) + " · CAL " + esc(f.cal || "?") +
+          " · ASW " + esc(f.asw) + (f.hsl ? ' · <b class="hsltag">HSL build</b>' : "") + "</span></div>");
+      }).join("");
+      var eiLast = (ei.flashes || [])[0];
+      cat("ecuinfo", "ECU information", ei.busy ? "reading…" : ei.rows && ei.rows.length ? (eiLast ? "last flash " + eiLast.date + (eiLast.hsl ? " · HSL" : "") : (ei.rows[0].value || "")) : "not read yet",
+        (eiRows || wide('<div class="row dim">Not read yet: S1 Dash reads it a few seconds after the ECU connects.</div>')) + eiFl +
+        wide('<div class="row" id="ei-read">Read again<span class="val">' + (ei.busy ? "reading…" : ei.at ? "read " + ago((Date.now() - ei.at) / 1000) : "") + '</span><span class="btn">Read</span></div>') +
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">Read-only. The flash record is what SimosTools writes on each flash: date, the CAL\'s id and a check value of the software (ASW). A build that answered HSL here is marked HSL build.</div>'));
+    }
+
     var sNames = slotNames(), sNow = slotOf(snap.v.mapSlotRaw);
     cat("slots", "Map slots", settings.mapSlot === "1" ? (sNow ? ("MAP " + sNow + " " + sNames[sNow - 1]).trim() : (s.mapSlot || "waiting for the ECU")) : "off",
       toggle("mapSlot", "Show the map slot", "switch patch + HSL, SimosTools dongle") + stat("st-slot", "Status", s.mapSlot) +
@@ -3021,6 +3042,8 @@
     for (var i = 0; i < rows.length; i++) rows[i].onclick = function () {
       var k = this.getAttribute("data-set"), val = this.getAttribute("data-val");
       B.setSetting(k, val); settings[k] = val;
+      // Switched off by hand: S1 Dash stops switching it on by itself when HSL answers.
+      if (k === "mapSlot" && val === "0") { B.setSetting("mapSlotAuto", "0"); settings.mapSlotAuto = "0"; }
       if (k === "theme" || k === "boostTarget") buildDials();
       if (k === "uiScale") layout();
       if (k === "adbHome") setTimeout(function () { if (setCat === "controls") renderSettings(); }, 1200);   // the check runs in the background
@@ -3106,6 +3129,10 @@
     for (var t = 0; t < tiles.length; t++) tiles[t].onclick = function () { setCat = this.getAttribute("data-cat"); renderSettings(); pushFocus(); };
     opt("set-trips").onclick = function () { go("trips"); };
     opt("slot-how").onclick = showSlotHow;
+    opt("ei-read").onclick = function () {
+      if (!B.ecuInfoRead()) { openModal("No ECU link", "ECU information is read through the ECU adapter: set one up in Settings › Engine ECU.", "", null, null); return; }
+      setTimeout(renderSettings, 300); setTimeout(renderSettings, 3000);
+    };
     opt("slot-test").onclick = function () {
       if (typeof B.mapSlotRetry !== "function" || !B.mapSlotRetry()) { openModal("No ECU link", "Map slots are read through the SimosTools dongle: set it up in Settings › Engine ECU.", "", null, null); return; }
       $("st-slotreply").textContent = "testing…";
