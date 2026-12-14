@@ -55,4 +55,24 @@ class NavParseTest {
         assertNull(NavParse.parse("", "", "18:00"))
         assertNull(NavParse.parse(null, null, null))
     }
+
+    @Test fun noBreakSpacesAsMapsWriteThem() {
+        val n = NavParse.parse("300\u00A0m", "Turn right onto London Road", "12\u202Fmin · 8.2\u00A0km · 18:42")!!
+        assertEquals(300, n.meters)
+        assertEquals("300 m", n.dist)
+        assertEquals("12\u202Fmin · 8.2\u00A0km", n.remain)
+        assertEquals("18:42", n.eta)
+    }
+
+    @Test fun distanceInsideTheSentence() {
+        val n = NavParse.parse("Turn left in 300 m onto High St", "", null)!!
+        assertEquals(300, n.meters)
+        assertEquals("Turn left onto High St", n.instruction)
+        assertEquals("left", n.turn)
+    }
+
+    @Test fun fractionsOfAMile() {
+        assertEquals(402, NavParse.parse("¼ mi", "Turn left", null)!!.meters)
+        assertEquals(2414, NavParse.parse("1½ mi", "Keep right", null)!!.meters)
+    }
 }

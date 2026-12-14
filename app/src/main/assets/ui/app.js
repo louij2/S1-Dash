@@ -340,7 +340,8 @@
       mediaControl: function (c) { if (c === "toggle") demoPaused = !demoPaused; },
       mediaSources: function () {
         return JSON.stringify({ allowed: true, players: [{ app: "Spotify", pkg: "com.spotify.music", title: "Midnight City", artist: "M83", state: "playing" }],
-          notifications: [{ app: "Google Maps", pkg: "com.google.android.apps.maps", category: "navigation", title: "300 m", text: "Turn right onto London Road", nav: true }] });
+          notifications: [{ app: "Google Maps", pkg: "com.google.android.apps.maps", category: "navigation", title: "300 m", text: "Turn right onto London Road", nav: true }],
+          connected: true, navLog: ["18:30:12 com.google.android.apps.maps navigation ongoing | 300 m | Turn right onto London Road | 12 min · 8.2 km -> 300 m · right · Turn right onto London Road"] });
       },
       bmHistory: function (range) {
         var n = range === "week" ? 28 : range === "month" ? 30 : 48, span = range === "week" ? 7 * 86400 : range === "month" ? 30 * 86400 : 86400, now = Math.floor(Date.now() / 1000), b = [];
@@ -3171,7 +3172,9 @@
     if (!o.allowed) { openModal("Notification access is off", "Android shows S1 Dash the players and the navigation apps' turns only with notification access.", "", "Allow…", function () { B.askPerm("listener"); }); return; }
     function row(a, b, c) { return '<div class="row" style="font-size:17px">' + esc(a) + '<span class="sub">' + esc(b) + '</span><span class="val">' + esc(c) + "</span></div>"; }
     var h = '<div class="row head">Players</div>' + ((o.players || []).length ? o.players.map(function (p) { return row(p.app, (p.title ? p.title + (p.artist ? " · " + p.artist : "") : "no song info") + " (" + p.pkg + ")", p.state); }).join("") : '<div class="row dim">None</div>') +
-      '<div class="row head">Ongoing notifications</div>' + ((o.notifications || []).length ? o.notifications.map(function (n) { return row(n.app, (n.title || "") + (n.text ? " · " + n.text : "") + " (" + n.pkg + (n.category ? ", " + n.category : "") + ")", n.nav ? "route" : ""); }).join("") : '<div class="row dim">None</div>');
+      '<div class="row head">Ongoing notifications</div>' + ((o.notifications || []).length ? o.notifications.map(function (n) { return row(n.app, (n.title || "") + (n.text ? " · " + n.text : "") + " (" + n.pkg + (n.category ? ", " + n.category : "") + ")", n.nav ? "route" : ""); }).join("") : '<div class="row dim">None</div>') +
+      '<div class="row head">Navigation, lately</div>' + ((o.navLog || []).length ? o.navLog.map(function (l) { return '<div class="row" style="font-size:15px;white-space:normal">' + esc(l) + "</div>"; }).join("") : '<div class="row dim">Nothing from a navigation app yet</div>');
+    if (o.connected === false) h = '<div class="row" style="white-space:normal">Android hasn\'t connected S1 Dash to the notifications yet. It asks again every minute; if this stays, turn notification access off and on.</div>' + h;
     openModal("What S1 Dash can see", "Play a song and start a route (on the phone through CarPlay too), then open this. Whatever is listed here can go on the centre display. Nothing leaves this device.", h, null, null);
   }
 

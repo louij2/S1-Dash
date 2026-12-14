@@ -23,6 +23,7 @@ class KeepAliveService : Service() {
     private val refresh = object : Runnable {
         override fun run() {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, build())
+            MediaNav.ensureBound(this@KeepAliveService)
             handler.postDelayed(this, REFRESH_MS)
         }
     }
