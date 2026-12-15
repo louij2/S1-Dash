@@ -25,8 +25,10 @@
     "putSp", "lambdaSp", "torqueReq", "fpDiSp", "fpMpiSp", "lpfpDuty", "cruise", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev",
     "hxMode", "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "hxTempProt",
     "gLat", "gLon", "bmVolts", "bmTemp", "bmSoc",
+    "ambientTemp", "injDi", "injMpi", "airflow", "airmass", "wgFinal", "exhFlow", "intFlow", "combMode", "fuelFlowSp", "wgBase", "wgI", "wgPd",
+    "putIInhibit", "dvPos", "valveLift", "wgSp",
     "ambientBar", "misfires", "turbo", "dtcEcu", "dtcHaldex", "bmCharging", "hxFinTemp"];
-  var RP_STEP = ["gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex",
+  var RP_STEP = ["gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex", "combMode", "putIInhibit", "valveLift",
     "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw"];
   var RP_SIMOS = (function () {
     function same(v) { return v; }
@@ -54,6 +56,24 @@
     add("battery", ["Battery Voltage"], { v: same });
     add("cruise", ["Cruise"], none); add("misfires", ["Misfires"], none);
     add("turbo", ["Turbo Speed"], { rpm: same, krpm: same });   // the PID is already krpm
+    // HSL only (HslChannels.kt)
+    add("airflow", ["Airflow"], { "kg/hr": same, "kg/h": same });
+    add("airmass", ["Airmass"], { "mg/stk": same });
+    add("ambientTemp", ["Ambient Temp"], degC);
+    add("injDi", ["Inj PW DI"], { "ms": same });
+    add("injMpi", ["Inj PW MPI"], { "ms": same });
+    add("fuelFlowSp", ["Fuel Flow SP"], { "mg/stk": same });
+    add("wgFinal", ["WG Pos Final"], pct);
+    add("wgBase", ["WG Pos Base"], pct);
+    add("wgI", ["WG I Value"], pct);
+    add("wgPd", ["WG P-D Value"], pct);
+    add("wgSp", ["Wastegate SP"], pct);
+    add("exhFlow", ["Exh Flow Fac"], none);
+    add("intFlow", ["Int Flow Fac"], none);
+    add("combMode", ["Comb Mode"], none);
+    add("putIInhibit", ["PUT I Inhibit"], none);
+    add("dvPos", ["DV Position"], pct);
+    add("valveLift", ["Valve Lift Pos"], none);
     return m;
   })();
   function rpSplitHeader(cell) {
@@ -142,7 +162,7 @@
 
   function demoBridge() {
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -258,7 +278,7 @@
         rpTick();
         var replaying = !!(rp.log && rp.running);
         if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
-        var out = { v: v, s: { mapSlot: "reading (HSL)", mapSlotReply: "reply 7E 02 02", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
+        var out = { v: v, s: { mapSlot: "reading (HSL)", mapSlotReply: "reply 7E 02 02", hsl: "ready: 49 channels", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
           bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging || autoRec, logMode: logging ? "manual" : autoRec ? "auto" : "", logWhy: !logging && autoRec ? "WOT" : "", logSince: logging ? logAt : autoRec ? t0 : 0, replay: rpBrief() || undefined, t: Date.now() };
         demoTyres(v, out.s, t);
         return JSON.stringify(out);
@@ -2701,7 +2721,8 @@
         (ls ? '<span class="btn">Change…</span>' : "") + "</div>" +
       (ls ? '<div class="row" id="lg-sync">Upload<span class="val">' + esc(logLine(ls)) + '</span><span class="btn">' + (ls.paired ? "Sync now" : "Set up…") + "</span></div>" +
         '<div class="row" id="lg-simos">SimosTools logs<span class="val">' + esc(ls.simos || "folder not picked") + '</span><span class="btn">' + (ls.simos ? "Change…" : "Pick…") + "</span></div>" : "") +
-      '<div class="row dim" style="font-size:15px;white-space:normal">Every ECU, Haldex and battery value S1 Dash reads. While recording, all of them are read each ECU cycle, one row per cycle.</div>';
+      '<div class="row dim" style="font-size:15px;white-space:normal">Every ECU, Haldex and battery value S1 Dash reads. While recording, all of them are read each ECU cycle, one row per cycle.' +
+      (typeof B.logState === "function" ? " Each log is also saved as a SimosTools file (simos_…) for YakTuner and ECUxPlot" + (/^ready/.test(snap.s.hsl || "") ? ", recorded over HSL." : ".") : "") + "</div>";
   }
   // The logger screen's own controls (rebuilt with the list).
   $("log-list").addEventListener("click", function (e) {
@@ -3047,7 +3068,8 @@
         unitRow("gpsSource", "GPS", [["auto", "Auto"], ["device", "Here"], ["phone", "Phone"]])) +
       wide(stat("st-link", "Status", (s.link || "") + (s.gps ? (s.link ? " · " : "") + "GPS " + s.gps : ""))) +
       wide('<div class="row" data-go="logger">Auto-record<span class="val">' + AUTO_NAMES[autoLogMode()] +
-        (autoLogMode() === "slot" || autoLogMode() === "both" ? " · MAP " + esc(settings.autoLogSlot || "2") : "") + '</span><span class="chev">›</span></div>') + dragy);
+        (autoLogMode() === "slot" || autoLogMode() === "both" ? " · MAP " + esc(settings.autoLogSlot || "2") : "") + '</span><span class="chev">›</span></div>') +
+      toggle("hslLog", "Record over HSL", "for YakTuner, ECUxPlot") + stat("st-hsl", "HSL", s.hsl) + dragy);
 
     if (typeof B.logState === "function") {
       var lg = logState();
@@ -3378,6 +3400,7 @@
       if ($("st-logs") && ticks % 10 === 0) $("st-logs").textContent = logLine(logState());
       if ($("st-track") && ticks % 10 === 0) $("st-track").textContent = trackLine();
       if ($("st-slot")) $("st-slot").textContent = snap.s.mapSlot || "--";
+      if ($("st-hsl")) $("st-hsl").textContent = snap.s.hsl || "--";
       if ($("st-slotreply") && snap.s.mapSlotReply) $("st-slotreply").textContent = snap.s.mapSlotReply;
       // Only the status lines: rebuilding the list would drop focus from the address box.
       if ($("st-oh")) $("st-oh").textContent = snap.s.oh || "--";

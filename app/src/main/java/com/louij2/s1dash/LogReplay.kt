@@ -50,6 +50,7 @@ class ReplayLog(val name: String, val format: String, val keys: List<String>, va
 object LogReplay {
     /** Values that change in steps: never interpolated (a gear 3.5 or half a mode doesn't exist). */
     val STEP_KEYS = setOf("gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex",
+        "combMode", "putIInhibit", "valveLift",
         "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw")
 
     /** Keys an S1 Dash log may carry besides [DataHub.LOG_COLUMNS] (older or newer versions). */
@@ -107,6 +108,24 @@ object LogReplay {
         add("cruise", listOf("Cruise"), none)
         add("misfires", listOf("Misfires"), none)
         add("turbo", listOf("Turbo Speed"), mapOf("rpm" to same, "krpm" to same))   // the PID is already krpm (x / 163.84)
+        // HSL only (HslChannels)
+        add("airflow", listOf("Airflow"), mapOf("kg/hr" to same, "kg/h" to same))
+        add("airmass", listOf("Airmass"), mapOf("mg/stk" to same))
+        add("ambientTemp", listOf("Ambient Temp"), degC)
+        add("injDi", listOf("Inj PW DI"), mapOf("ms" to same))
+        add("injMpi", listOf("Inj PW MPI"), mapOf("ms" to same))
+        add("fuelFlowSp", listOf("Fuel Flow SP"), mapOf("mg/stk" to same))
+        add("wgFinal", listOf("WG Pos Final"), pct)
+        add("wgBase", listOf("WG Pos Base"), pct)
+        add("wgI", listOf("WG I Value"), pct)
+        add("wgPd", listOf("WG P-D Value"), pct)
+        add("wgSp", listOf("Wastegate SP"), pct)
+        add("exhFlow", listOf("Exh Flow Fac"), none)
+        add("intFlow", listOf("Int Flow Fac"), none)
+        add("combMode", listOf("Comb Mode"), none)
+        add("putIInhibit", listOf("PUT I Inhibit"), none)
+        add("dvPos", listOf("DV Position"), pct)
+        add("valveLift", listOf("Valve Lift Pos"), none)
     }
 
     private val HEADER = Regex("^(.*?)\\s*\\(([^()]*)\\)\\s*$")

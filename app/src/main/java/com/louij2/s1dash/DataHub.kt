@@ -92,6 +92,7 @@ object DataHub {
         "mapSlotAuto" to "1",         // try HSL once per connection and switch mapSlot on when it answers; 0 once the user switches it off
         "mapSlotBase" to "0",         // the raw value for slot 1 (0 as the patch's code suggests)
         "mapSlotNames" to "",         // the six slot names, | separated; blank = the defaults
+        "hslLog" to "1",              // record over HSL (3E) when the ECU is one whose addresses are known (HslChannels)
         "engPages" to "",             // Engine data pages and their tiles (JSON); blank = the default four
         "updateCheck" to "1",         // look for a new S1 Dash release on GitHub every 6 hours
         "updateAuto" to "1",          // and download it in the background (installing always takes a tap)
@@ -417,7 +418,7 @@ object DataHub {
         "hxMode", "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "hxTempProt",
         "gLat", "gLon",
         "bmVolts", "bmTemp", "bmSoc",
-    )
+    ) + HslChannels.NEW_KEYS          // HSL only; blank over mode 22
 
     private fun logHeader() = "time_ms," + LOG_COLUMNS.joinToString(",") + "\n"
 
@@ -499,6 +500,10 @@ object DataHub {
         private fun run(trigger: LogTrigger) {
             val lead = ArrayDeque<Pair<Long, String>>()
             val gap = ArrayList<Pair<Long, String>>()   // rows after the tail, kept only if another pull joins
+            val sLead = ArrayDeque<SimosRow>()          // the same two for the SimosTools-format copy
+            val sGap = ArrayList<SimosRow>()
+            var simos: SimosCsv? = null
+            var sSeen = SimosFeed.last()
             var out: FileWriter? = null
             var t0 = 0L
             var seen = -1L
@@ -506,31 +511,41 @@ object DataHub {
                 while (!Thread.currentThread().isInterrupted) {
                     val now = System.currentTimeMillis()
                     val row = logValues()
+                    val sRows = SimosFeed.after(sSeen)
+                    sRows.lastOrNull()?.let { sSeen = it.seq }
                     // Never records a replay: those readings came from a log already.
                     val slotNow = liveGet("mapSlotRaw")?.let { MapSlot.slot(it.toInt(), setting("mapSlotBase").toIntOrNull() ?: 0) }
                     val st = if (Logger.active || replaying) LogTrigger.State.IDLE else trigger.update(now, liveGet("pedal"), slotNow)
                     val on = st == LogTrigger.State.ON
-                    if (st == LogTrigger.State.GAP && out != null) { gap.add(now to row); seen = EcuClock.nextRow(seen); continue }
-                    if (on && out != null && gap.isNotEmpty()) { for ((t, r) in gap) out.write((t - t0).toString() + r + "\n"); gap.clear() }
+                    if (st == LogTrigger.State.GAP && out != null) { gap.add(now to row); sGap += sRows; seen = EcuClock.nextRow(seen); continue }
+                    if (on && out != null && gap.isNotEmpty()) { for ((t, r) in gap) out.write((t - t0).toString() + r + "\n"); gap.clear(); simos?.write(sGap) }
                     if (!on) gap.clear()
+                    sGap.clear()
                     if (on && out == null) {
-                        out = FileWriter(File(Logger.dir(), logName("s1dash_auto_")))
+                        val name = logName("s1dash_auto_")
+                        out = FileWriter(File(Logger.dir(), name))
                         out.write(logHeader())
                         t0 = lead.firstOrNull()?.first ?: now
                         for ((t, r) in lead) out.write((t - t0).toString() + r + "\n")
                         lead.clear()
+                        simos = Logger.simosCsv(name).also { it.write(sLead) }
+                        sLead.clear()
                         cause = trigger.cause; since = t0
                         recording = true
                     }
                     if (out != null && !on) {
                         // Over 10 s since the last pull (or a manual recording / replay took over): the held-back rows go.
+                        simos?.close(); simos = null
                         out.close(); out = null; recording = false; LogSync.kick(appContext)
                     }
                     if (out != null) {
                         out.write((now - t0).toString() + row + "\n")
+                        simos?.write(sRows)
                     } else if (replaying) {
-                        lead.clear()
+                        lead.clear(); sLead.clear()
                     } else {
+                        sLead += sRows
+                        while (sLead.isNotEmpty() && now - sLead.first().t > LogTrigger.LEAD_MS) sLead.removeFirst()
                         lead.addLast(now to row)
                         while (lead.isNotEmpty() && now - lead.first().first > LogTrigger.LEAD_MS) lead.removeFirst()
                     }
@@ -540,6 +555,7 @@ object DataHub {
             } catch (_: java.io.IOException) {
             } finally {
                 try { out?.close() } catch (_: Exception) {}
+                simos?.close()
                 recording = false
             }
         }
@@ -556,6 +572,9 @@ object DataHub {
 
         fun dir(): File = File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "logs").also { it.mkdirs() }
 
+        /** The SimosTools-format copy of the log called [name]. */
+        fun simosCsv(name: String) = SimosCsv(File(dir(), SimosCsv.FOLDER), SimosCsv.baseFor(name), BuildConfigInfo.version(appContext))
+
         fun sessions(): Int = dir().listFiles { f -> f.name.endsWith(".csv") }?.size ?: 0
 
         @Synchronized
@@ -566,16 +585,19 @@ object DataHub {
             since = System.currentTimeMillis()
             active = true
             thread = Thread {
-                FileWriter(f).use { w ->
+                val simos = simosCsv(f.name)
+                var sSeen = SimosFeed.last()
+                try { FileWriter(f).use { w ->
                     w.write(logHeader())
                     val t0 = System.currentTimeMillis()
                     var seen = -1L
                     while (active) {
                         w.write((System.currentTimeMillis() - t0).toString() + logValues() + "\n")
+                        SimosFeed.after(sSeen).let { rows -> rows.lastOrNull()?.let { sSeen = it.seq }; simos.write(rows) }
                         try { seen = EcuClock.nextRow(seen) } catch (_: InterruptedException) { break }
                     }
                     w.flush()
-                }
+                } } finally { simos.close() }
             }.also { it.name = "logger"; it.start() }
         }
 
