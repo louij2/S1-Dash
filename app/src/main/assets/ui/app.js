@@ -587,6 +587,25 @@
       '<rect x="0" y="0" width="300" height="300" filter="url(#grain' + id + ')" opacity=".8"/></g>';
   }
 
+  // Seating the dial's numbers: how wide a number is (Barlow 600 italic, in em), and the furthest out it can sit
+  // with every corner inside lim, so wide ones ("-100", "160") move in a little instead of touching a tick or the red arc.
+  function numW(txt, size) {
+    var w = 0;
+    for (var i = 0; i < txt.length; i++) w += { "-": 0.4, ".": 0.27, "1": 0.36 }[txt.charAt(i)] || 0.56;
+    return w * size;
+  }
+  function corner(a, r, w, h) {
+    var x = Math.abs(r * Math.cos(a * Math.PI / 180)) + w / 2, y = Math.abs(r * Math.sin(a * Math.PI / 180)) + h / 2;
+    return Math.sqrt(x * x + y * y);
+  }
+  function seat(a, w, h, rMax, lim) { var r = rMax; while (r > 10 && corner(a, r, w, h) > lim) r -= 0.5; return r; }
+  /** Distance from a point to a box centred at b (0 = inside it). */
+  function clear(b, w, h, x, y) {
+    var dx = Math.max(0, Math.abs(b[0] - x) - w / 2), dy = Math.max(0, Math.abs(b[1] - y) - h / 2);
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+  var CAP_H = 0.72;   // a digit's height, in em
+
   var START = 140, SWEEP = 260, SST = 200, SSW = 140, SX = C, SY = 222, SR = 44;
   var dials = {};
 
@@ -607,17 +626,32 @@
       '<circle cx="' + C + '" cy="' + C + '" r="139" fill="url(#face' + id + ')"/>';
     if (t.metal) g += metalSheen(id);
     if (t.band) g += '<circle cx="' + C + '" cy="' + C + '" r="129" fill="none" stroke="' + t.band + '" stroke-width="20" opacity=".55"/>';
-    var steps = Math.round((main.max - main.min) / main.minor);
-    for (var i = 0; i <= steps; i++) {
+    var steps = Math.round((main.max - main.min) / main.minor), nums = [], i;
+    var hotA = main.hot !== undefined ? ang(main.hot) : 999, markA = marker !== undefined ? ang(marker) : 999;
+    for (i = 0; i <= steps; i++) {
       var v = main.min + i * main.minor, k = (v - main.min) / main.step, major = Math.abs(k - Math.round(k)) < 1e-6;
       var hot = main.hot !== undefined && v >= main.hot - 1e-9, a = ang(v);
       var p0 = pt(a, major ? 120 : 129), p1 = pt(a, 138);
       g += '<line x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '" stroke="' + (hot ? t.red : t.tick) + '" stroke-width="' + (major ? 3.2 : 1.6) + '"/>';
       if (major) {
-        var n = pt(a, 101), txt = main.labels ? main.labels(v) : (+v.toFixed(main.dec || 0));
-        g += '<text x="' + n[0] + '" y="' + (n[1] + 10) + '" fill="' + (hot ? t.red : t.num) + '" stroke="' + t.numStroke + '" stroke-width=".6" font-size="28" font-weight="600" text-anchor="middle" ' + FONT + '>' + txt + '</text>';
+        nums.push({ a: a, hot: hot, txt: String(main.labels ? main.labels(v) : +(v / (main.div || 1)).toFixed(main.dec || 0)) });
       }
     }
+    // One size for the whole dial: 28, or smaller when a wide number would reach the small dial.
+    var size = 28, fits = false;
+    while (true) {
+      fits = nums.every(function (n) {
+        var w = numW(n.txt, size), h = CAP_H * size, span = w / 2 / 95 * 180 / Math.PI + 2;
+        var lim = Math.abs(n.a - markA) < span + 2.4 ? 102 : n.a + span > hotA ? 112.5 : 117.5;
+        n.p = pt(n.a, seat(n.a, w, h, 101, lim));
+        return clear(n.p, w, h, SX, SY) > SR + 1.5;
+      });
+      if (fits || size <= 20) break;
+      size -= 1;
+    }
+    nums.forEach(function (n) {
+      g += '<text x="' + n.p[0] + '" y="' + (n.p[1] + CAP_H * size / 2) + '" fill="' + (n.hot ? t.red : t.num) + '" stroke="' + t.numStroke + '" stroke-width=".6" font-size="' + size + '" font-weight="600" text-anchor="middle" ' + FONT + '>' + n.txt + '</text>';
+    });
     if (main.hot !== undefined) g += '<path d="' + arc(ang(main.hot), ang(main.max), 117) + '" fill="none" stroke="' + t.red + '" stroke-width="4"/>';
     if (marker !== undefined) {
       // Expected peak: a small red marker just inside the ticks, like the cluster's limit marks.
@@ -626,16 +660,25 @@
     }
     if (t.badge === "s1" && side === 0) g += s1Badge(126, 90, 0.68);
     if (t.badge === "quattro" && side === 0) g += '<text x="' + C + '" y="98" fill="#f5f5f5" font-size="19" font-weight="600" text-anchor="middle" letter-spacing="1" ' + FONT + '>quattro</text>';
-    g += '<text x="' + C + '" y="283" fill="' + t.num + '" font-size="12" text-anchor="middle" ' + FONT + '>' + unit + '</text>';
+    // The caption follows the rim, so a long one ("boost · bar over atm") stays on its band.
+    g += '<defs><path id="rim' + id + '" d="M' + (C - 133) + ' ' + C + ' A133 133 0 0 0 ' + (C + 133) + ' ' + C + '"/></defs>' +
+      '<text fill="' + t.num + '" font-size="12" text-anchor="middle" ' + FONT + '><textPath href="#rim' + id + '" startOffset="50%">' + unit + '</textPath></text>';
     // sub-dial
     g += '<circle cx="' + SX + '" cy="' + SY + '" r="' + SR + '" fill="none" stroke="' + t.sub + '" stroke-width="1" opacity=".6"/>';
-    sub.marks.forEach(function (mv) {
+    // Its numbers sit between the boss and the ticks: one size for all three, smaller when one is wide.
+    var sdiv = sub.div || 1, stxt = sub.marks.map(function (mv) { return String(+(mv / sdiv).toFixed(2)); }), ssize = 14, seats;
+    while (true) {
+      seats = sub.marks.map(function (mv, k) { return pt(sang(mv), seat(sang(mv), numW(stxt[k], ssize), CAP_H * ssize, SR - 19, SR - 10.5), 0, 0); });
+      if (ssize <= 10 || seats.every(function (p, k) { return clear(p, numW(stxt[k], ssize), CAP_H * ssize, 0, 0) >= 12; })) break;
+      ssize -= 0.5;
+    }
+    sub.marks.forEach(function (mv, k) {
       var shot = sub.hot !== undefined && mv >= sub.hot, sa = sang(mv);
-      var q0 = pt(sa, SR - 10, SX, SY), q1 = pt(sa, SR - 2, SX, SY), qn = pt(sa, SR - 22, SX, SY);
+      var q0 = pt(sa, SR - 8, SX, SY), q1 = pt(sa, SR - 1, SX, SY), qn = [SX + seats[k][0], SY + seats[k][1]];
       g += '<line x1="' + q0[0] + '" y1="' + q0[1] + '" x2="' + q1[0] + '" y2="' + q1[1] + '" stroke="' + (shot ? t.red : t.tick) + '" stroke-width="2.4"/>' +
-        '<text x="' + qn[0] + '" y="' + (qn[1] + 5) + '" fill="' + (shot ? t.red : t.num) + '" font-size="14" font-weight="600" text-anchor="middle" ' + FONT + '>' + mv + '</text>';
+        '<text x="' + qn[0] + '" y="' + (qn[1] + CAP_H * ssize / 2) + '" fill="' + (shot ? t.red : t.num) + '" font-size="' + ssize + '" font-weight="600" text-anchor="middle" ' + FONT + '>' + stxt[k] + '</text>';
     });
-    g += '<text x="' + (SX - 30) + '" y="' + (SY + 30) + '" fill="' + t.sub + '" font-size="11" ' + FONT + '>' + subIcon + '</text>';
+    g += '<text x="' + SX + '" y="' + (SY + 28) + '" fill="' + t.sub + '" font-size="' + Math.min(11, 54 / (0.46 * subIcon.length)).toFixed(1) + '" text-anchor="middle" ' + FONT + '>' + subIcon + '</text>';
     g += needleGroup("ns", SR - 4, 8, 2, SX, SY, 9);
     // peak-hold mark (main dial only)
     g += '<g class="pk" transform="rotate(0 ' + C + ' ' + C + ')" opacity="0"><line x1="' + (C + 108) + '" y1="' + C + '" x2="' + (C + 138) + '" y2="' + C + '" stroke="' + t.red + '" stroke-width="2.5"/></g>';
@@ -693,7 +736,7 @@
   function fahr() { return unitOf("temp") === "F"; }
   var DIAL_METRICS = {
     boost: { name: "Boost", src: "bar", val: function (v) { return v.boost; },
-      cap: function (u) { return "boost · " + u + " over atm"; },
+      cap: function (u, small) { return "boost · " + u + (small ? "" : " over atm"); },
       big: function () {
         var pu = unitOf("pressure"), hb = hotBar();
         return pu === "psi" ? { min: -15, max: 30, step: 5, minor: 1, hot: Math.round(P(hb)), dec: 0 }
@@ -737,27 +780,34 @@
     return { min: min, max: max, step: step, minor: step / 5, hot: hot, dec: step < 1 ? (step < 0.1 ? 2 : 1) : 0 };
   }
   function cv(m, x) { return x === undefined || x === null ? x : conv(m.src, x, 2)[0]; }
+  /** Scales in the thousands (fuel pressure in psi or kPa) are numbered 1, 2, 3… with ×1000 (or MPa) in the caption. */
+  function thousands(sc) { if (sc.max >= 1000) { sc.div = 1000; sc.dec = 1; } return sc; }
   function bigScale(m) {
     if (typeof m.big === "function") return m.big();
     if (conv(m.src, 0, 0)[1] === m.src) return m.big;
-    return niceScale(cv(m, m.big.min), cv(m, m.big.max), cv(m, m.big.hot));
+    return thousands(niceScale(cv(m, m.big.min), cv(m, m.big.max), cv(m, m.big.hot)));
   }
   function smallScale(m) {
     var sc = typeof m.small === "function" ? m.small() : m.small;
     if (sc.marks) return sc;
     var conv0 = conv(m.src, 0, 0)[1] !== m.src, lo = conv0 ? cv(m, sc.min) : sc.min, hi = conv0 ? cv(m, sc.max) : sc.max;
     var n = niceScale(lo, hi);
-    return { min: n.min, max: n.max, marks: [n.min, +((n.min + n.max) / 2).toFixed(n.dec), n.max], hot: sc.hot === undefined ? undefined : (conv0 ? cv(m, sc.hot) : sc.hot) };
+    return thousands({ min: n.min, max: n.max, marks: [n.min, +((n.min + n.max) / 2).toFixed(n.dec), n.max], hot: sc.hot === undefined ? undefined : (conv0 ? cv(m, sc.hot) : sc.hot) });
   }
-  function caption(m) { var u = conv(m.src, 0, 0)[1]; return typeof m.cap === "function" ? m.cap(u) : (m.cap ? m.cap + " " : "") + u; }
+  function caption(m, sc, small) {
+    var u = conv(m.src, 0, 0)[1];
+    if (sc.div) u = u === "kPa" ? "MPa" : u + " ×1000";
+    return typeof m.cap === "function" ? m.cap(u, small) : (m.cap ? (small && sc.div ? m.cap.replace("fuel ", "") : m.cap) + " " : "") + u;
+  }
 
   function buildDials() {
     theme = THEMES[settings.theme] || THEMES.s1;
     var target = parseFloat(settings.boostTarget) || 1.8;
     var L = DIAL_METRICS[dialKey("dialL")], Ls = DIAL_METRICS[dialKey("dialLs")], Rm = DIAL_METRICS[dialKey("dialR")], Rs = DIAL_METRICS[dialKey("dialRs")];
     // The expected-peak marker belongs to boost, wherever boost is shown.
-    dials.L = buildDial("dialL", 0, bigScale(L), smallScale(Ls), caption(L), caption(Ls), dialKey("dialL") === "boost" ? P(target) : undefined);
-    dials.R = buildDial("dialR", 1, bigScale(Rm), smallScale(Rs), caption(Rm), caption(Rs), dialKey("dialR") === "boost" ? P(target) : undefined);
+    var bl = bigScale(L), sl = smallScale(Ls), br = bigScale(Rm), sr = smallScale(Rs);
+    dials.L = buildDial("dialL", 0, bl, sl, caption(L, bl), caption(Ls, sl, true), dialKey("dialL") === "boost" ? P(target) : undefined);
+    dials.R = buildDial("dialR", 1, br, sr, caption(Rm, br), caption(Rs, sr, true), dialKey("dialR") === "boost" ? P(target) : undefined);
   }
 
   // Centre display lines (Settings > Dials): label + formatted value; line 4 has a bar for percentages.
@@ -1044,13 +1094,18 @@
     var els = root.querySelectorAll(".paged");
     for (var i = 0; i < els.length; i++) pageFit(els[i]);
   }
-  // The dialog's list pages only when it would be taller than the dialog allows.
+  // The dialog's list gets what the title, text and buttons leave of it, and pages only when that isn't enough.
+  var MODAL_H = 440, MODAL_DOTS = 22;
   function fitModalList() {
     var el = $("m-list");
     el.classList.remove("paged"); el.style.columnWidth = ""; el.style.height = ""; el.scrollLeft = 0;
     if (el._pg) { el._pg.page = 0; el._pg.dots.innerHTML = ""; }
-    if (el.style.display === "none" || el.scrollHeight <= 252) return;
-    el.style.height = "250px";
+    if (el.style.display === "none") return;
+    el.style.height = "0px";
+    var room = MODAL_H - el.parentNode.offsetHeight;
+    el.style.height = "";
+    if (el.scrollHeight <= room) return;
+    el.style.height = Math.max(104, room - MODAL_DOTS) + "px";
     pager(el); el.classList.add("paged"); pageFit(el);
   }
 
@@ -1139,8 +1194,8 @@
     var h = "", cls = "mslot", col = "";
     if (on && a !== null) {
       col = SLOT_COLOR[a - 1];
-      if (m !== null && m !== a) { h = "MAP " + a + " → <b>" + m + (names[m - 1] ? " " + esc(names[m - 1]) : "") + "</b>"; cls += " choosing"; col = SLOT_COLOR[m - 1]; }
-      else h = "MAP <b>" + a + "</b>" + (names[a - 1] ? " " + esc(names[a - 1]) : "");
+      if (m !== null && m !== a) { h = "MAP " + a + " → <b>" + m + (names[m - 1] ? '<span class="nm"> ' + esc(names[m - 1]) + "</span>" : "") + "</b>"; cls += " choosing"; col = SLOT_COLOR[m - 1]; }
+      else h = "MAP <b>" + a + "</b>" + (names[a - 1] ? '<span class="nm"> ' + esc(names[a - 1]) + "</span>" : "");
       if (Date.now() < slotFlashUntil) cls += " flash";
     } else if (on && snap.s.mapSlot && /connected/.test(snap.s.ecu || "")) h = "MAP ?";
     var els = document.querySelectorAll(".mslot");
@@ -1169,6 +1224,24 @@
       els[i].classList.toggle("show", !!text); els[i].title = title;
     }
   }
+  /**
+   * The top bar always ends with the clock: when the title, page dots and chips are too wide together, it first
+   * closes the gaps, then drops "Car ›", the map's name, the page's name, and the CarPlay app's name, only as far as needed.
+   */
+  function fitHeader() {
+    var hdr = $(current) && $(current).querySelector(".hdr"); if (!hdr) return;
+    var st = hdr.querySelector(".status"), dots = hdr.querySelector(".pdots");
+    var sig = W + "|" + hdr.querySelector(".title").textContent + "|" + (dots ? dots.children.length : 0);
+    for (var c = st.firstChild; c; c = c.nextSibling) if (c.nodeType === 1) sig += "|" + (c.hidden || getComputedStyle(c).display === "none" ? "" : c.textContent);
+    if (hdr._sig === sig) return;
+    var k = hdr.getBoundingClientRect().width / hdr.offsetWidth, end = hdr.getBoundingClientRect().right - parseFloat(getComputedStyle(hdr).paddingRight) * k + 0.5;
+    if (!(k > 0)) return; // not on screen yet
+    hdr._sig = sig;
+    for (var f = 0; f <= 5; f++) {
+      hdr.className = "hdr"; for (var j = 1; j <= f; j++) hdr.className += " f" + j;
+      if (st.lastElementChild.getBoundingClientRect().right <= end) break;
+    }
+  }
   function renderCommon() {
     if (settings.mapSlot !== "1" && /^HSL found: map slot reading switched on/.test(snap.s.mapSlot || "")) settings.mapSlot = "1";
     renderSlot();
@@ -1183,7 +1256,10 @@
     for (i = 0; i < si.length; i++) { si[i].textContent = st; si[i].style.display = st ? "block" : "none"; }
     var cpn = canSwitch() && settings.carplayPkg ? (settings.carplayName || "CarPlay") + " ↗" : "";
     var cpe = document.querySelectorAll(".cp");
-    for (i = 0; i < cpe.length; i++) { cpe[i].textContent = cpn; cpe[i].style.display = cpn ? "block" : "none"; }
+    for (i = 0; i < cpe.length; i++) {
+      if (cpe[i].textContent !== cpn) cpe[i].innerHTML = cpn ? '<span class="nm">' + esc(cpn.slice(0, -2)) + " </span>↗" : "";
+      cpe[i].style.display = cpn ? "block" : "none";
+    }
     var ov = overrides().chips.join(" · ");
     var oe = document.querySelectorAll(".ovr");
     for (i = 0; i < oe.length; i++) { oe[i].textContent = ov; oe[i].style.display = ov ? "block" : "none"; }
@@ -1202,6 +1278,7 @@
     setChips(".chip-up", upWaiting ? "↑" + upWaiting : "", upWaiting + " logs waiting to upload");
     var amb = document.querySelectorAll(".amb"), a = snap.v.ambientBar;
     for (i = 0; i < amb.length; i++) amb[i].textContent = a !== undefined ? fmt("bar", a, 3) : "";
+    fitHeader();
     renderReplay();
   }
 
@@ -2620,7 +2697,7 @@
     // Auto-record is chosen right here: WOT (pedal over 70 %) is the one to use when the cruise stalk is the map menu.
     var ls = typeof B.logState === "function" ? logState() : null;
     $("log-list").innerHTML = autoRows() +
-      '<div class="row" id="lg-folder"><span style="white-space:nowrap">Saved logs</span><span class="val" style="margin-left:16px">' + info.sessions + (ls ? " · copies in " + esc((ls.folder || "Documents/S1Dash/logs").split("/").slice(-2).join("/")) : "") + "</span>" +
+      '<div class="row" id="lg-folder"><span style="white-space:nowrap">Saved logs</span><span class="val one">' + info.sessions + (ls ? " · " + esc((ls.folder || "Documents/S1Dash/logs").split("/").slice(-2).join("/")) : "") + "</span>" +
         (ls ? '<span class="btn">Change…</span>' : "") + "</div>" +
       (ls ? '<div class="row" id="lg-sync">Upload<span class="val">' + esc(logLine(ls)) + '</span><span class="btn">' + (ls.paired ? "Sync now" : "Set up…") + "</span></div>" +
         '<div class="row" id="lg-simos">SimosTools logs<span class="val">' + esc(ls.simos || "folder not picked") + '</span><span class="btn">' + (ls.simos ? "Change…" : "Pick…") + "</span></div>" : "") +
@@ -2979,7 +3056,7 @@
           wide('<div class="row">s1-logs<span class="val">' + esc(lg.server) + " · paired as " + esc(lg.paired) + '</span><span class="btn" id="log-forget">Unpair</span></div>') :
           wide('<div class="row">s1-logs server<input id="log-server" value="' + esc(settings.logServer || lg.server || "") + '" placeholder="https://…"></div>') +
           '<div class="row">Name<input id="log-device" value="' + esc(logDevName) + '" placeholder="S1 Dash"></div>' +
-          '<div class="row">Code<input id="log-code" inputmode="numeric" maxlength="6" placeholder="6 digits"><span class="btn" id="log-pair">Pair</span></div>') +
+          '<div class="row">Code<input id="log-code" style="width:200px" inputmode="numeric" maxlength="6" placeholder="6 digits"><span class="btn" id="log-pair">Pair</span></div>') +
         wide('<div class="row">SimosTools logs<span class="val">' + esc(lg.simos || "folder not picked") + '</span><span class="btn" id="log-simos">' + (lg.simos ? "Change…" : "Pick folder…") + "</span></div>") +
         '<div class="row">Tune label<input id="log-tune" value="' + esc(settings.logTune || "") + '" placeholder="optional"></div>' +
         '<div class="row" id="log-now">Sync now<span class="chev">↑</span></div>' +
@@ -3027,14 +3104,14 @@
         : toggle("demo", "Demo mode", "made-up readings")), u && (u.status === "ready" || u.status === "available"));
 
     // Page list order: look and feel, then the car's systems, then data, then the device itself (3 to a row).
-    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "battery", "tyres", "chrono", "logs", "sms", "controls", "perms", "system"];
+    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "ecuinfo", "battery", "tyres", "chrono", "logs", "sms", "controls", "perms", "system"];
     cats.sort(function (x, y) { return ORDER.indexOf(x.key) - ORDER.indexOf(y.key); });
     var cur = setCat && cats.filter(function (c) { return c.key === setCat; })[0];
     if (setCat && !cur) setCat = null;
     $("set-title").innerHTML = cur ? '<span>Settings ›</span> ' + esc(cur.title) : "<span>Car ›</span> Settings";
     if (!cur) {
-      // 3 to a row; from 16 pages on, 4 to a row so the list still fits without scrolling.
-      h = '<div class="set-tiles' + (cats.length > 15 ? " four" : "") + '">' + cats.map(function (c) {
+      // 3 to a row; from 16 pages on, 4 to a row (and from 17, lower tiles) so the list still fits without scrolling.
+      h = '<div class="set-tiles' + (cats.length > 15 ? " four" : "") + (cats.length > 16 ? " five" : "") + '">' + cats.map(function (c) {
         return '<div class="set-tile' + (c.alert ? " alert" : "") + '" data-cat="' + c.key + '"><b>' + esc(c.title) + "</b><span>" + esc(c.sum) + "</span></div>";
       }).join("") + "</div>";
     } else h = '<div class="set-page">' + cur.html + "</div>";
