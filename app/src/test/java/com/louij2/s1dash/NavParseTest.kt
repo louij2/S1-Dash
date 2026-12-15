@@ -75,4 +75,24 @@ class NavParseTest {
         assertEquals(402, NavParse.parse("¼ mi", "Turn left", null)!!.meters)
         assertEquals(2414, NavParse.parse("1½ mi", "Keep right", null)!!.meters)
     }
+
+    @Test fun chineseWording() {
+        val n = NavParse.parse("300米后左转", "进入人民路", "剩余5.2公里 10分钟 预计12:30到达")!!
+        assertEquals(300, n.meters)
+        assertEquals("左转", n.instruction)
+        assertEquals("left", n.turn)
+        assertEquals("12:30", n.eta)
+        assertEquals("10分钟 · 5.2公里", n.remain)
+        val r = NavParse.parse("高德地图", "前方1.2公里右转进入人民路", null)!!
+        assertEquals(1200, r.meters)
+        assertEquals("right", r.turn)
+        assertEquals("uturn", NavParse.parse("50米", "左转掉头", null)!!.turn)
+        assertEquals("roundabout", NavParse.parse("50米", "进入环岛", null)!!.turn)
+        assertEquals("arrive", NavParse.parse("50米", "到达目的地", null)!!.turn)
+    }
+
+    @Test fun chineseDistanceToTheEndIsntTheTurn() {
+        assertNull(NavParse.parse("高德地图", "剩余5.2公里 10分钟", null)!!.meters)
+        assertNull(NavParse.parse("高德地图", "剩余 5.2公里", null)!!.meters)
+    }
 }
