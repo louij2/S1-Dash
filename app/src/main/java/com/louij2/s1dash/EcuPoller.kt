@@ -31,6 +31,7 @@ class EcuPoller(
     private val adapter: String,
     private val mac: String,
     private val bridgeName: String,
+    private val connect: (() -> UdsTransport)? = null,   // tests: a stand-in for the dongle
 ) {
     @Volatile private var running = false
     private var thread: Thread? = null
@@ -48,6 +49,10 @@ class EcuPoller(
     private var slotFails = 0
     private var slotAt = 0L
     private var slotGaveUpAt = 0L
+    /** The table holds the whole HSL log list ([HslChannels]), not just the two slot bytes. */
+    private var tableFull = false
+    private var fullFails = 0          // the log list refused or unreadable on this connection: twice = slot bytes only
+    private var hslCycles = 0
     private var connectedAt = 0L
     private var infoDone = false       // ECU information read on this connection
     private var autoProbed = false     // the one HSL try with map slot reading off, on this connection
@@ -143,7 +148,7 @@ class EcuPoller(
                 var t = transport
                 if (t == null) {
                     // SimosTools has it, maybe logging. Say so and leave it alone rather than keep trying.
-                    if (adapter == "bridge" && IsoTpBleTransport.heldElsewhere(ctx, mac, bridgeName)) {
+                    if (connect == null && adapter == "bridge" && IsoTpBleTransport.heldElsewhere(ctx, mac, bridgeName)) {
                         DataHub.status["ecu"] = "in use by SimosTools"
                         DataHub.status["simos"] = "connected"
                         Thread.sleep(5000)
@@ -151,7 +156,7 @@ class EcuPoller(
                     }
                     DataHub.status.remove("simos")
                     DataHub.status["ecu"] = "connecting"
-                    t = if (adapter == "bridge") IsoTpBleTransport(ctx, mac, bridgeName, DataHub.setting("bridgePassword")) else ElmSppTransport(ctx, mac)
+                    t = connect?.invoke() ?: if (adapter == "bridge") IsoTpBleTransport(ctx, mac, bridgeName, DataHub.setting("bridgePassword")) else ElmSppTransport(ctx, mac)
                     if (!t.open()) {
                         t.close()
                         waitAfterFailure(t.lastError.ifEmpty { "no adapter" })
@@ -160,6 +165,8 @@ class EcuPoller(
                     transport = t
                     misses = 0
                     slotTable = false; slotFails = 0; slotGaveUpAt = 0L; infoDone = false; autoProbed = false
+                    tableFull = false; fullFails = 0
+                    DataHub.status.remove("hsl")
                     connectedAt = System.currentTimeMillis()
                     guard.reset()
                     multiOk = true
@@ -199,7 +206,12 @@ class EcuPoller(
                 val extra = DataHub.extraFastKeys()
                 // Recording (or WOT near with auto-record on): every logged value each cycle, not 3 slow ones in turn
                 // (#1300). Only on a quick adapter; a slow ELM keeps the core plan.
-                val hot = DataHub.logHot() && !plan.reduced
+                val recording = DataHub.logHot()
+                val hot = recording && !plan.reduced
+                if (recording && hslCycle(t, plan, started)) {
+                    if (System.currentTimeMillis() - lastDtcCount > 30_000L) { lastDtcCount = System.currentTimeMillis(); readDtcCount(t) }
+                    continue
+                }
                 val fast = when {
                     hot -> EcuPids.ALL
                     extra.isEmpty() -> plan.fast
@@ -213,7 +225,11 @@ class EcuPoller(
                 DataHub.status["ecuData"] = if (plan.reduced) "core" else "full"
                 DataHub.status["ecuRate"] = String.format(java.util.Locale.UK, "%.1f", plan.updatesPerSecond)
                 derive()
-                if (answered > 0) DataHub.EcuClock.tick()
+                if (answered > 0) {
+                    // With HSL on, the SimosTools-format log is all HSL samples, not a mix of the two.
+                    if (!hslReady()) SimosFeed.add(false, SimosCsv.mode22(DataHub::liveGet))
+                    DataHub.EcuClock.tick()
+                }
                 if (readNow.containsAll(DataHub.CLUTCH_INPUTS)) DataHub.feedClutch(DataHub.clutch)
                 if (answered == 0) {
                     if (missedOnLink(t)) continue
@@ -258,37 +274,110 @@ class EcuPoller(
      */
     private fun readMapSlot(t: UdsTransport, cold: Boolean) {
         if (adapter != "bridge") { DataHub.status.remove("mapSlot"); return }
-        if (DataHub.setting("mapSlot") != "1") { autoProbeHsl(t); return }
+        val showSlot = DataHub.setting("mapSlot") == "1"
+        val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
+        val moving = kmh != null && kmh > 1
+        // The log list is only written with the car known to be standing: a speed of 0, or the engine off.
+        val standing = !moving && (kmh != null || (DataHub.get("rpm") ?: 9999.0) < PollGuard.RUNNING_RPM)
+        val wanted = wantLogList()
+        val full = wanted && (standing || (slotTable && tableFull))
+        if (wanted && !full) DataHub.status["hsl"] = "sets up when the car is stopped"
+        if (!showSlot && !full) { autoProbeHsl(t); return }
+        if (!showSlot) DataHub.status.remove("mapSlot")
         val now = System.currentTimeMillis()
-        if (slotRetry) { slotRetry = false; slotTable = false; slotFails = 0; slotGaveUpAt = 0L; slotAt = 0L }
+        if (slotRetry) { slotRetry = false; slotTable = false; slotFails = 0; slotGaveUpAt = 0L; slotAt = 0L; fullFails = 0 }
         if (cold && now - connectedAt < COLD_SETTLE_MS) { DataHub.status["mapSlot"] = "starting"; return }
         if (now - slotAt < (if (cold) PollGuard.PROBE_EVERY_MS else 1000L)) return
         if (slotFails >= 3) { if (now - slotGaveUpAt < SLOT_RETRY_MS) return; slotFails = 0 }
         slotAt = now
-        if (!slotTable) {
-            val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
-            if (kmh != null && kmh > 1) { DataHub.status["mapSlot"] = "sets up when the car is stopped"; return }
-            val req = MapSlot.table()
-            val r = send(t, req, 800)
+        // The other table is wanted now (the ECU has said which one it is, or the setting changed): swap it when stopped.
+        if (!slotTable || (tableFull != full && !moving)) {
+            if (moving) {
+                if (showSlot) DataHub.status["mapSlot"] = "sets up when the car is stopped"
+                return
+            }
+            slotTable = false
+            val reqs = if (full) HslChannels.FRAMES else listOf(MapSlot.table())
+            var r: ByteArray? = null
+            val taken = reqs.all { req -> r = send(t, req, 800); MapSlot.tableTaken(r, req) }
             DataHub.status["mapSlotReply"] = MapSlot.describe(r)
-            if (MapSlot.tableTaken(r, req)) { slotTable = true; DataHub.status["mapSlot"] = "HSL found, reading"; EcuInfo.learnHsl() }
+            if (taken) {
+                slotTable = true; tableFull = full; slotFails = 0
+                if (showSlot) DataHub.status["mapSlot"] = "HSL found, reading"
+                if (full) DataHub.status["hsl"] = "list set, reading"
+                EcuInfo.learnHsl()
+            } else if (full) logListFailed("refused", r)
             else if (++slotFails >= 3) { slotGaveUpAt = now; DataHub.status["mapSlot"] = "no HSL: " + MapSlot.describe(r) + " (tries again in a minute)" }
             else DataHub.status["mapSlot"] = "setting up HSL (" + MapSlot.describe(r) + ")"
             return
         }
+        readTable(t)
+    }
+
+    /**
+     * HSL logging (#1441 follow-up): the ECU is the one the addresses belong to, and it's switched on. The ECU's
+     * name is read once per connection ([readEcuInfo]), so never on the strength of an earlier car's.
+     */
+    private fun wantLogList() = infoDone && fullFails < 2 && DataHub.setting("hslLog") == "1" &&
+        HslChannels.forEcu(DataHub.ecuInfo["part"], DataHub.ecuInfo["sw"])
+
+    private fun hslReady() = slotTable && tableFull && DataHub.setting("hslLog") == "1"
+
+    /** The long list didn't work: try once more, then leave it for this connection, so the map slot still reads. */
+    private fun logListFailed(what: String, r: ByteArray?) {
+        slotTable = false; tableFull = false
+        DataHub.status["hsl"] = "list $what (${MapSlot.describe(r)})" + if (++fullFails >= 2) ", logging over mode 22" else ", trying again"
+    }
+
+    /** Reads whichever table is set: the map slot from either, and the log list's values when it's that one. */
+    private fun readTable(t: UdsTransport): DoubleArray? {
         val r = send(t, MapSlot.READ, 800)
-        val v = MapSlot.parse(r)
+        val values = if (tableFull) HslChannels.decode(r) else null
+        val v = if (tableFull && values == null) null else MapSlot.parse(r)
+        DataHub.status["mapSlotReply"] = MapSlot.describe(r)
         if (v == null) {
-            DataHub.status["mapSlotReply"] = MapSlot.describe(r)
-            if (++slotFails >= 3) { slotTable = false; slotFails = 0; DataHub.status["mapSlot"] = "lost (" + MapSlot.describe(r) + "), setting up again" }
-            return
+            if (++slotFails >= 3) {
+                slotTable = false; slotFails = 0
+                if (tableFull) logListFailed("unreadable", r)
+                if (DataHub.setting("mapSlot") == "1") DataHub.status["mapSlot"] = "lost (" + MapSlot.describe(r) + "), setting up again"
+            }
+            return null
         }
         slotFails = 0
-        DataHub.status["mapSlotReply"] = MapSlot.describe(r)
-        DataHub.status["mapSlot"] = "reading (HSL)"
-        DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw"), 4_000)
-        DataHub.put("mapSlotRaw", v.first.toDouble())
-        DataHub.put("mapMenuRaw", v.second.toDouble())
+        slotAt = System.currentTimeMillis()
+        if (DataHub.setting("mapSlot") == "1") {
+            DataHub.status["mapSlot"] = "reading (HSL)"
+            DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw"), 4_000)
+            DataHub.put("mapSlotRaw", v.first.toDouble())
+            DataHub.put("mapMenuRaw", v.second.toDouble())
+        }
+        if (values != null) {
+            DataHub.status["hsl"] = "ready: ${HslChannels.ALL.size} channels"
+            SimosFeed.add(true, values)
+        }
+        return values
+    }
+
+    /**
+     * One recording cycle over HSL: every logged channel in one request, where mode 22 needs five, plus the few
+     * values the list doesn't have every [SIDE_EVERY] cycles. False = not available or it missed: do a mode 22 cycle.
+     */
+    private fun hslCycle(t: UdsTransport, plan: PollPlan, started: Long): Boolean {
+        if (!hslReady()) return false
+        val values = readTable(t) ?: return false
+        HslChannels.dash(values).forEach { (k, v) -> DataHub.put(k, v) }
+        if (hslCycles++ % SIDE_EVERY == 0) readGroup(t, HslChannels.SIDE)
+        // Counted as the channels it carried: a single slow-looking request mustn't put the plan into its reduced mode.
+        plan.record(HslChannels.CHANNELS, System.currentTimeMillis() - started)
+        DataHub.setHolds(plan.fastHoldMs(), plan.fastHoldMs(), HslChannels.KEYS, DERIVED)
+        DataHub.status["ecuData"] = "full"
+        DataHub.status["ecuRate"] = String.format(java.util.Locale.UK, "%.1f", plan.updatesPerSecond)
+        derive()
+        DataHub.EcuClock.tick()
+        DataHub.feedClutch(DataHub.clutch)
+        misses = 0
+        backoff.reset()
+        return true
     }
 
     /**
@@ -306,7 +395,7 @@ class EcuPoller(
         val r = send(t, req, 800)
         DataHub.status["mapSlotReply"] = MapSlot.describe(r)
         if (MapSlot.tableTaken(r, req)) {
-            slotTable = true; slotFails = 0
+            slotTable = true; tableFull = false; slotFails = 0
             DataHub.setSetting("mapSlot", "1")
             DataHub.status["mapSlot"] = "HSL found: map slot reading switched on"
             EcuInfo.learnHsl()
@@ -418,6 +507,7 @@ class EcuPoller(
         const val INFO_GAP_MS = 150L
         const val SLOT_RETRY_MS = 60_000L
         const val MISS_RETRY_MS = 500L
+        const val SIDE_EVERY = 8
         /** Worked out from polled values each cycle, so they stay as current as the fast list. */
         private val DERIVED = listOf("boost", "ambientBar", "knockAvg", "lambda", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev", "clutchSlip", "clutchLoad", "clutchWarn")
 

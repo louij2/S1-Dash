@@ -60,6 +60,8 @@ object LogSync {
     // ---------- pure helpers (unit-tested) ----------
 
     fun isSimosLog(name: String) = name.startsWith("simostools-") && !name.startsWith("simostools-CAN") && name.endsWith(".csv")
+    /** S1 Dash's own log written again in SimosTools' format ([SimosCsv]): never uploaded, or s1-logs would have each pull twice. */
+    fun isSimosCopy(name: String) = name.startsWith(SimosCsv.PREFIX) && name.endsWith(".csv")
     fun isDashLog(name: String) = name.startsWith("s1dash_") && name.endsWith(".csv")
 
     /** Whether the server should post its check results: only for a real drive, not an idle or short log. */
@@ -303,7 +305,10 @@ object LogSync {
         val have = p.getStringSet(P_MIRRORED, emptySet()) ?: emptySet()
         val now = System.currentTimeMillis()
         val live = DataHub.Logger.file?.takeIf { DataHub.Logger.active }
-        val todo = DataHub.Logger.dir().listFiles()?.filter { isDashLog(it.name) && it != live && now - it.lastModified() > SETTLE_MS && it.name !in have } ?: return
+        // The SimosTools-format copies go along (for YakTuner and ECUxPlot), but only here: s1-logs gets the S1 Dash log.
+        val files = (DataHub.Logger.dir().listFiles()?.filter { isDashLog(it.name) && it != live } ?: return) +
+            (File(DataHub.Logger.dir(), SimosCsv.FOLDER).listFiles()?.filter { isSimosCopy(it.name) && (live == null || !it.name.startsWith(SimosCsv.baseFor(live.name))) } ?: emptyList())
+        val todo = files.filter { now - it.lastModified() > SETTLE_MS && it.name !in have }
         val added = HashSet<String>()
         val folder = p.getString(P_FOLDER, null)?.let { Uri.parse(it) }
         val there = folder?.let { existingNames(ctx, it) }

@@ -49,5 +49,5 @@ object MapSlot {
     /** Slot 1-6 from the raw byte, or null when it's outside what the patch has. */
     fun slot(raw: Int, base: Int): Int? = (raw - base + 1).takeIf { it in 1..6 }
 
-    private fun be4(v: Long) = byteArrayOf((v shr 24).toByte(), (v shr 16).toByte(), (v shr 8).toByte(), v.toByte())
+    fun be4(v: Long) = byteArrayOf((v shr 24).toByte(), (v shr 16).toByte(), (v shr 8).toByte(), v.toByte())
 }
