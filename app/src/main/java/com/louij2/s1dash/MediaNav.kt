@@ -1,9 +1,11 @@
 package com.louij2.s1dash
 
 import android.app.Notification
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.media.MediaMetadata
@@ -168,6 +170,7 @@ object MediaNav {
             " | ${title.orEmpty()} | ${text.orEmpty()} | ${sub.orEmpty()} -> " +
             (if (route) "${p!!.dist.ifEmpty { "no distance" }} · ${p.turn} · ${p.instruction}" else if (!nav) "not a route" else "skipped: no distance"))
         if (!route) { routes.remove(sbn.key); return }
+        if (sbn.packageName in AMAP && amapRoute() != null) { routes.remove(sbn.key); return } // its broadcast says the same, and more
         routes[sbn.key] = Route(JSONObject().put("app", label(ctx, sbn.packageName)).put("dist", p!!.dist).put("meters", p.meters ?: -1)
             .put("instruction", p.instruction).put("eta", p.eta).put("remain", p.remain).put("turn", p.turn)
             .put("at", System.currentTimeMillis()), p.meters != null, System.currentTimeMillis())
@@ -176,9 +179,60 @@ object MediaNav {
     fun removed(sbn: StatusBarNotification) { routes.remove(sbn.key) }
 
     /** The route to show: one with a distance before one without, then the newest. */
-    fun navInfo(): String = routes.values.maxWithOrNull(compareBy<Route>({ it.hasDist }, { it.at }))?.json?.toString() ?: ""
+    fun navInfo(): String {
+        amapRoute() // forgets one that went quiet
+        return routes.values.maxWithOrNull(compareBy<Route>({ it.hasDist }, { it.at }))?.json?.toString() ?: ""
+    }
 
-    fun clearNav() = routes.clear()
+    /** Notification access came or went: forget the notifications' routes, not Amap's broadcast one. */
+    fun clearNav() { routes.keys.removeAll { it != AMAP_KEY } }
+
+    private const val AMAP_KEY = "amap broadcast"
+    private val AMAP = setOf("com.autonavi.amapauto", "com.autonavi.minimap")
+    private var amapReceiver: BroadcastReceiver? = null
+    @Volatile private var amapSaid = ""
+
+    private fun amapRoute(): Route? {
+        val r = routes[AMAP_KEY] ?: return null
+        if (System.currentTimeMillis() - r.at <= AmapNav.STALE_MS) return r
+        routes.remove(AMAP_KEY, r)
+        amapSaid = ""
+        return null
+    }
+
+    /** Listens for the route Amap's car version broadcasts (#1437); once, for as long as S1 Dash runs. */
+    fun listenAmap(ctx: Context) {
+        if (amapReceiver != null) return
+        val app = ctx.applicationContext
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) = try { amap(app, i) } catch (_: Exception) {} // another app's extras: never trust them to unpack
+        }
+        val f = IntentFilter(AmapNav.ACTION)
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) app.registerReceiver(r, f, Context.RECEIVER_EXPORTED) else app.registerReceiver(r, f)
+            amapReceiver = r
+        } catch (_: Exception) {}
+    }
+
+    private fun amap(ctx: Context, i: Intent) {
+        if (DataHub.setting("disNav") != "1") { routes.remove(AMAP_KEY); return }
+        val b = i.extras ?: return
+        @Suppress("DEPRECATION") val x = AmapNav.KEYS.filter { b.containsKey(it) }.associateWith { b.get(it) }
+        val now = java.util.Calendar.getInstance()
+        val e = AmapNav.read(x, DataHub.setting("unitSpeed") == "mph", now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)) ?: return
+        if (e is AmapNav.Guidance) {
+            val n = e.nav
+            val at = System.currentTimeMillis()
+            routes[AMAP_KEY] = Route(JSONObject().put("app", "Amap").put("dist", n.dist).put("meters", n.meters ?: -1)
+                .put("instruction", n.instruction).put("eta", n.eta).put("remain", n.remain).put("turn", n.turn).put("at", at), n.meters != null, at)
+            // It comes every second: one line per turn is enough.
+            if (n.instruction != amapSaid) log(ctx, "Amap broadcast $x -> ${n.dist.ifEmpty { "no distance" }} · ${n.turn} · ${n.instruction}")
+            amapSaid = n.instruction
+        } else {
+            if (routes.remove(AMAP_KEY) != null) log(ctx, "Amap broadcast $x -> route ended")
+            amapSaid = ""
+        }
+    }
 
     private fun log(ctx: Context, line: String) {
         val l = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.UK).format(java.util.Date()) + " " + line.replace('\n', ' ')

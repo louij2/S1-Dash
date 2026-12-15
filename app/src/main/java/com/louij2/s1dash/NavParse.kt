@@ -17,9 +17,13 @@ object NavParse {
     // Maps put a no-break or narrow no-break space between number and unit ("300\u00A0m"), which plain \s doesn't match on the JVM.
     private const val SP = """[\s\u00A0\u202F]"""
 
-    private val DIST = Regex("""(?i)(?<![\d.,])(\d+(?:[.,]\d+)?|\d*[¼½¾])$SP?(km|m|mi|ft|yd|miles?|yards?|feet|metres?|meters?)\b""")
+    private val DIST = Regex("""(?i)(?<![\d.,])(\d+(?:[.,]\d+)?|\d*[¼½¾])$SP?((?:km|m|mi|ft|yd|miles?|yards?|feet|metres?|meters?)\b|公里|千米|米)""")
     /** "Turn left in 300 m": a distance after "in", anywhere in the line. */
     private val IN_DIST = Regex("""(?i)\bin$SP+${DIST.pattern.removePrefix("(?i)")}""")
+    // Amap and Baidu in Chinese: "前方300米右转" (right in 300 m), but not "剩余5.2公里" (5.2 km left to the end).
+    private val ZH_DIST = Regex("""(?<![\d.,])(?<!(?:剩余|剩|全程|还有|共)$SP?)\d+(?:\.\d+)?$SP?(?:公里|千米|米)""")
+    private val ZH_CLOCK = Regex("""(?<!\d)(?:[01]?\d|2[0-3])[:：][0-5]\d(?=$SP?(?:到|抵))""")
+    private val ZH_DURATION = Regex("""(?<!\d)(?:\d+$SP?小时$SP?)?\d+$SP?分钟?""")
     private val CLOCK = Regex("""\b([01]?\d|2[0-3])[:.]([0-5]\d)(?:$SP?(?:am|pm|AM|PM)\b)?""")
     private val DURATION = Regex("""(?i)\b(\d+$SP?(?:h|hr|hrs|hours?)$SP?)?\d+$SP?(?:min|mins|minutes?)\b""")
 
@@ -31,7 +35,7 @@ object NavParse {
         // The distance to the turn is usually the whole title ("300 m"); sometimes it leads the text.
         val inTitle = DIST.find(t)?.takeIf { it.range.first == 0 }
         val inText = if (inTitle == null) DIST.find(x)?.takeIf { it.range.first == 0 } else null
-        val inside = if (inTitle == null && inText == null) IN_DIST.find(t) ?: IN_DIST.find(x) else null
+        val inside = if (inTitle == null && inText == null) (IN_DIST.find(t) ?: IN_DIST.find(x) ?: ZH_DIST.find(t) ?: ZH_DIST.find(x)) else null
         val d = inTitle ?: inText ?: inside?.let { DIST.find(it.value) }
         val instruction = when {
             inTitle != null -> (t.substring(inTitle.range.last + 1).trim(*TRIM).ifEmpty { x })
@@ -40,10 +44,10 @@ object NavParse {
             inside != null -> listOf(t, x).filter { it.isNotEmpty() }.joinToString(" · ").replace(inside.value, "")
                 .replace(Regex("""$SP{2,}"""), " ").trim(*TRIM)
             else -> listOf(t, x).filter { it.isNotEmpty() }.joinToString(" · ")
-        }.trim()
+        }.trim().removePrefix("后").trim(*TRIM) // "300米后左转": "after" belongs to the distance
         val all = "$s $x $t"
-        val eta = CLOCK.find(s)?.value ?: CLOCK.find(all)?.value ?: ""
-        val remain = listOfNotNull(DURATION.find(s)?.value, DIST.find(s)?.value).joinToString(" · ")
+        val eta = CLOCK.find(s)?.value ?: CLOCK.find(all)?.value ?: ZH_CLOCK.find(all)?.value ?: ""
+        val remain = listOfNotNull((DURATION.find(s) ?: ZH_DURATION.find(s))?.value, DIST.find(s)?.value).joinToString(" · ")
         return Nav(d?.value?.replace(Regex("""$SP+"""), " ").orEmpty(), d?.let { meters(it.groupValues[1], it.groupValues[2]) },
             instruction, eta, remain, turn(instruction))
     }
@@ -55,7 +59,7 @@ object NavParse {
         val v = if (frac != null) (n.dropLast(1).toIntOrNull() ?: 0) + frac else n.replace(',', '.').toDoubleOrNull() ?: return null
         val u = unit.lowercase()
         val m = when {
-            u == "km" -> v * 1000
+            u == "km" || u == "公里" || u == "千米" -> v * 1000
             u == "mi" || u.startsWith("mile") -> v * 1609.344
             u == "ft" || u == "feet" -> v * 0.3048
             u == "yd" || u.startsWith("yard") -> v * 0.9144
@@ -78,6 +82,15 @@ object NavParse {
             has("sharp right") -> "sharp-right"
             has("left") -> "left"
             has("right") -> "right"
+            has("掉头", "调头") -> "uturn"
+            has("环岛") -> "roundabout"
+            has("左前方", "靠左", "偏左") -> "slight-left"
+            has("右前方", "靠右", "偏右") -> "slight-right"
+            has("左后方") -> "sharp-left"
+            has("右后方") -> "sharp-right"
+            has("左转") -> "left"
+            has("右转") -> "right"
+            has("目的地", "终点") -> "arrive"
             else -> "straight"
         }
     }

@@ -84,6 +84,7 @@ class MainActivity : Activity() {
         super.onResume()
         permsChanged()
         MediaNav.ensureBound(this)
+        MediaNav.listenAmap(this)
         hideSystemBars()
         Updater.maybeCheck(this)
         // Back from SimosTools: take the dongle again. Not after a flash hand-off,

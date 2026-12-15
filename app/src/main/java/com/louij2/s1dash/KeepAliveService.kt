@@ -24,6 +24,7 @@ class KeepAliveService : Service() {
         override fun run() {
             (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(ID, build())
             MediaNav.ensureBound(this@KeepAliveService)
+            MediaNav.listenAmap(this@KeepAliveService)
             handler.postDelayed(this, REFRESH_MS)
         }
     }
