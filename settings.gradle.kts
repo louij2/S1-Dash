@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "S1-Dash"
 include(":app")
+include(":switches")

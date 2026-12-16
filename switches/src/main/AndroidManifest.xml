@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" />
+    <!-- The hotspot only: allowed by hand in Android's settings, or once over ADB (appops set ... WRITE_SETTINGS allow) -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" tools:ignore="ProtectedPermissions" />
+    <application android:allowBackup="false" android:label="S1 Dash Switches">
+        <!-- No screen, no icon. Exported so S1 Dash can call it; SwitchProvider checks who is calling. -->
+        <provider android:name=".SwitchProvider" android:authorities="com.louij2.s1dash.switches" android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+    </application>
+</manifest>

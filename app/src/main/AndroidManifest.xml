@@ -55,6 +55,8 @@
     <!-- Lets the "Open SimosTools" button find the app on Android 11+ -->
     <queries>
         <package android:name="com.app.simostools" />
+        <!-- Wi-Fi, Bluetooth and hotspot switches (#1472): the small helper app in switches/ -->
+        <package android:name="com.louij2.s1dash.switches" />
         <!-- The CarPlay switch lists launchable apps to pick the CarPlay one (#1060) -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

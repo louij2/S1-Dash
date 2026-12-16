@@ -431,6 +431,13 @@ class MainActivity : Activity() {
         }
         /** Status changes with times, newest last (#1061). */
         @JavascriptInterface fun connLog(): String = ConnLog.text()
+        // Connections (#1472): this unit's radios, and the car's Wi-Fi repeater.
+        @JavascriptInterface fun links(): String = Links.stateJson(this@MainActivity)
+        @JavascriptInterface fun linkSet(which: String, on: Boolean) = Links.set(this@MainActivity, which, on)
+        @JavascriptInterface fun linkAndroid(which: String) = Links.openAndroid(this@MainActivity, which, true)
+        @JavascriptInterface fun relayRefresh() = CarRelay.refresh(this@MainActivity)
+        @JavascriptInterface fun relayOp(op: String) = CarRelay.op(this@MainActivity, op)
+        @JavascriptInterface fun relayToken(token: String): Boolean = CarRelay.setToken(this@MainActivity, token)
         @JavascriptInterface fun adbHomeState(): String = AdbHome.stateJson(this@MainActivity)
         @JavascriptInterface fun adbHomeUseThis(): String = AdbHome.useThisWifi(this@MainActivity)
         @JavascriptInterface fun adbHomeClear() = AdbHome.clearHomes(this@MainActivity)

@@ -252,6 +252,7 @@
       x.onerror = function () { rpChanged("Can't load " + u + ". A page opened from a file can't read other files: use Open a file…"); };
       x.send();
     })();
+    var demoLk = { ask: {} };
     var DEMO_LOGS = [{ id: 412, filename: "s1dash_auto_2026-12-09_17-31-08.csv", started_at: "2026-12-09T17:31:08+00:00", duration_s: 46.2, n_pulls: 1, tune: "stage 1", device: "tbox", source: "api" },
       { id: 408, filename: "simostools-2026_12_06-11_02_45.csv", started_at: "2026-12-06T11:02:45+00:00", duration_s: 1284.5, n_pulls: 3, tune: "stage 1", device: null, source: "upload" },
       { id: 397, filename: "s1dash_2026-11-30_09-12-00.csv", started_at: "2026-11-30T09:12:00+00:00", duration_s: 612.0, n_pulls: 0, tune: null, device: "tbox", source: "api" }];
@@ -441,6 +442,20 @@
         flashes: [{ date: "2026-12-14", cal: "V02C", asw: "3F", check: "A1", hsl: true }, { date: "2026-12-09", cal: "V01A", asw: "3F", check: "77", hsl: true }, { date: "2026-11-13", cal: "SC8H", asw: "C4", check: "0E", hsl: false }] }); },
       ecuInfoRead: function () { return true; },
       faultExport: function () { return "Downloads/S1Dash-faults-demo.txt and Downloads/S1Dash-faults-demo.csv"; },
+      // Connections demo: ?lk=home (docked, no helper), ?lk=lost, ?lk=notoken; plain = in the car.
+      links: function () {
+        var m = (/[?&]lk=(\w+)/.exec(location.search) || [])[1] || "", home = m === "home", d = demoLk;
+        ["wifi", "bluetooth", "hotspot"].forEach(function (k) { if (d.ask[k] && Date.now() > d.ask[k].t) { d[k] = d.ask[k].on; delete d.ask[k]; } });
+        function st(k, dflt) { return d[k] === undefined ? dflt : d[k]; }
+        function one(k, dflt, o) { o.state = st(k, dflt) ? "on" : "off"; o.pending = d.ask[k] ? (d.ask[k].on ? "on" : "off") : ""; o.note = ""; return o; }
+        var rel = { token: m !== "notoken" || d.token, busy: false, error: "", pending: d.op && Date.now() < d.opT ? d.op : "", host: "192.168.43.20" };
+        if (m === "lost") rel.error = "not found";
+        else if (rel.token) { rel.auto = d.auto !== false; rel.where = home ? "home" : "car"; rel.uplink = home ? "HomeNet" : "CarSpot"; rel.signal = -54; rel.internet = true; rel.ap = "CarWiFi"; rel.clients = 2; rel.ageS = 1; }
+        return JSON.stringify({ helper: !home, wifi: one("wifi", home, { ssid: "HomeNet", signal: -51 }), bluetooth: one("bluetooth", true, { devices: home ? [] : ["Phone", "BLE_TO_ISOTP20"], uses: home ? [] : ["the ECU dongle is connected"] }), hotspot: one("hotspot", !home, {}), relay: rel });
+      },
+      linkSet: function (k, on) { demoLk.ask[k] = { on: on, t: Date.now() + 1500 }; }, linkAndroid: function () {}, relayRefresh: function () {},
+      relayOp: function (o) { demoLk.op = o; demoLk.opT = Date.now() + 4000; if (o === "car") demoLk.auto = false; if (o === "auto" || o === "reboot") demoLk.auto = true; },
+      relayToken: function (t) { if (!/^[\w.~+\/=-]{32,128}$/.test(t.trim())) return false; demoLk.token = true; return true; },
       logStart: function () { logging = true; logAt = Date.now(); }, logStop: function () { logging = false; },
       logInfo: function () { return JSON.stringify({ active: logging, auto: !logging && autoRec, why: "WOT", sessions: 12, dir: "/sdcard/Android/data/com.louij2.s1dash/files/logs", file: "" }); },
       pairedDevices: function () { return JSON.stringify([{ name: "OBDII", mac: "00:1D:A5:68:98:8A" }, { name: "BLE_TO_ISOTP20", mac: "24:0A:C4:11:22:33" }]); },
@@ -1025,6 +1040,7 @@
     for (var pi = 0; pi < pgs.length; pi++) pgs[pi]._pg.page = 0;
     setTimeout(function () { fitPages($(id)); }, 0);
     if (id === "logger") renderLogger();
+    if (id === "connect") lkTicks = 0;
     if (id === "tune") tuneShown = "";
     pushFocus();
     render();
@@ -1947,6 +1963,12 @@
   // A tap opens an item. Turning the knob (left/right keys, the wheel later) or dragging sideways moves the
   // highlight round the ring, and pressing opens it. Items and live values come from the Classic tiles, so the
   // two styles never differ in what they offer. Settings › Your car › Car page switches between them.
+  var LK_ICON = {
+    wifi: '<path d="M2.5 9a14 14 0 0 1 19 0M5.8 12.6a9.2 9.2 0 0 1 12.4 0M9 16.1a4.5 4.5 0 0 1 6 0"/><circle cx="12" cy="19.4" r=".8"/>',
+    bluetooth: '<path d="M6.5 7.5l11 9L12 21V3l5.5 4.5-11 9"/>',
+    hotspot: '<circle cx="12" cy="13" r="2"/><path d="M8.2 16.8a5.4 5.4 0 1 1 7.6 0M5.3 19.7a9.5 9.5 0 1 1 13.4 0"/>',
+    relay: '<rect x="3" y="13" width="18" height="7" rx="1.5"/><path d="M7 16.5h.01M11 16.5h.01M17 13V9M14.2 7.3a4 4 0 0 1 5.6 0M12 5a7 7 0 0 1 10 0"/>'
+  };
   var RING_ICON = {
     sport: '<circle cx="12" cy="13" r="8"/><path d="M12 13l4-3M12 5V3M9 3h6"/>',
     awd: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6h7M8.5 18h7M12 6v12"/>',
@@ -1957,6 +1979,7 @@
     faults: '<path d="M3 9h2V7h7v2h3l2 2h2V9h2v7h-2v-2h-2v4h-4l-2 2H6l-1-2H3v-3H1v-3h2z"/>',
     logger: '<path d="M4 18l5-6 4 3 7-9"/><path d="M4 4v16h16"/>',
     tune: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+    connect: LK_ICON.wifi,
     settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>',
     carplay: '<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M10 9.5v5l4-2.5z"/>',
     update: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
@@ -3366,6 +3389,7 @@
     promptCfg();
     if (current === "perf") renderPerf();
     else if (current === "tyres") renderTyres();
+    else if (current === "connect") renderLinks();
     else if (current === "awd") renderAwd();
     else if (current === "sport") { renderSport(); if (chronoTab !== "g") renderChrono(); }
     else if (current === "trips") { if (ticks % 50 === 1) renderTrips(); }
@@ -3440,6 +3464,7 @@
   buildSport();
   buildModes();
   buildCars();
+  buildLinks();
   startup();
   (function () {
     var st = document.querySelectorAll(".hdr .status");
@@ -3449,6 +3474,11 @@
         var e = document.createElement("span"); e.className = c[0]; if (c[1]) e.setAttribute("data-go", c[1]); st[i].insertBefore(e, st[i].firstChild);
       });
       var r = document.createElement("span"); r.className = "recchip"; r.setAttribute("data-go", "logger"); st[i].insertBefore(r, st[i].firstChild);
+      // Connections, one tap from every screen: left of the clock, clear of the corner a head unit's own button covers.
+      if (typeof B.links === "function" && !st[i].closest("#connect")) {
+        var lb = document.createElement("span"); lb.className = "linkbtn"; lb.setAttribute("data-go", "connect"); lb.innerHTML = lkSvg("wifi");
+        st[i].insertBefore(lb, st[i].querySelector(".clock"));
+      }
     }
   })();
   // Every list and tile grid pages sideways (the Car menu's tiles always fit).
@@ -3481,6 +3511,83 @@
     first = (location.search.match(/screen=(\w+)/) || [])[1] || (saved !== "settings" && saved) || "perf";
   } catch (e) {}
   if (!$(first)) first = "perf";
+  // ---------- Connections (#1472): Wi-Fi, Bluetooth, the hotspot and the car's repeater ----------
+  // The tiles are built once and only their text changes, so the key highlight stays where it is.
+  // Everything shown is read back from Android or the repeater, never what was asked for.
+  var links = {}, lkTicks = 0;
+  function lkSvg(k) { return '<svg viewBox="0 0 24 24">' + LK_ICON[k] + "</svg>"; }
+  function buildLinks() {
+    function tile(k, name, btns) { return '<div class="lk" id="lk-' + k + '"><div class="t">' + lkSvg(k) + name + '<b></b></div><div class="d"></div><div class="b">' + btns + "</div></div>"; }
+    function radio(k, name, more) { return tile(k, name, '<span class="btn main" data-lk="' + k + '"></span><span class="btn" data-lka="' + k + '">' + more + "</span>"); }
+    $("links").innerHTML = radio("wifi", "Wi-Fi", "Networks…") + radio("bluetooth", "Bluetooth", "Devices…") + radio("hotspot", "Hotspot", "Set up…") +
+      tile("relay", "Car repeater", '<span class="btn main" id="lk-token">Add its token…</span><span class="btn main" data-op="auto">Auto</span><span class="btn main" data-op="car">Car only</span><span class="btn" id="lk-restart">Restart…</span>');
+  }
+  function sig(dbm) { return dbm >= -60 ? "strong" : dbm >= -72 ? "fair" : "weak"; }
+  function lkTile(k, on, state, cls, text, warn) {
+    var t = $("lk-" + k), b = t.querySelector(".t b"), d = t.querySelector(".d");
+    t.className = "lk" + (on ? " on" : "");
+    b.textContent = state; b.className = cls || "";
+    d.textContent = text || ""; d.className = "d" + (warn ? " warn" : "");
+  }
+  function renderLinks() {
+    if (typeof B.links !== "function") return;
+    if (!(lkTicks % 50)) B.relayRefresh();       // every 5 s; the repeater pings the internet to answer
+    if (lkTicks++ % 5) return;
+    links = JSON.parse(B.links());
+    ["wifi", "bluetooth", "hotspot"].forEach(function (k) {
+      var l = links[k], on = l.state === "on", busy = l.pending || /ing$/.test(l.state), txt = "", btn = $("lk-" + k).querySelector("[data-lk]");
+      if (l.note) txt = l.note;
+      else if (k === "wifi") txt = on ? (l.ssid ? l.ssid + (l.signal ? " · " + sig(l.signal) : "") : "Not connected to a network") : "";
+      else if (k === "bluetooth") txt = on ? (l.devices.length ? l.devices.join(", ") : "Nothing connected") : "";
+      else txt = on ? "Sharing this unit's mobile internet" : "";
+      lkTile(k, on, busy ? (l.pending === "off" || l.state === "stopping" ? "Turning off…" : "Turning on…") : on ? "On" : l.state === "unknown" ? "--" : "Off", busy ? "busy" : "", txt, !!l.note);
+      btn.textContent = on ? "Turn off" : "Turn on";
+    });
+    var r = links.relay, op = r.pending, has = r.where !== undefined, up = has && r.uplink;
+    var btns = $("lk-relay").querySelectorAll("[data-op]");
+    $("lk-token").hidden = r.token && r.error !== "wrong token";
+    $("lk-token").textContent = r.error === "wrong token" ? "Change its token…" : "Add its token…";
+    for (var i = 0; i < btns.length; i++) { btns[i].hidden = !$("lk-token").hidden; btns[i].classList.toggle("sel", has && (btns[i].getAttribute("data-op") === "auto") === r.auto); }
+    $("lk-restart").hidden = !$("lk-token").hidden;
+    var OPS = { car: "Switching…", auto: "Switching…", restart: "Restarting…", reboot: "Rebooting…" };
+    if (!r.token) lkTile("relay", false, "", "", "Its token stays on this unit", false);
+    else if (op) lkTile("relay", !!up, OPS[op], "busy", op === "reboot" ? "Back in about 90 seconds" : "The link drops for a few seconds", false);
+    else if (!has) lkTile("relay", false, r.error && r.error !== "not found" ? "No answer" : r.busy || !r.error ? "Looking…" : "Not found", r.error ? "warn" : "busy", r.error === "wrong token" ? "It refused the token" : r.error ? "It has to be on this unit's hotspot, or the same Wi-Fi" : "", false);
+    else lkTile("relay", !!up, up ? (r.internet ? "Online" : "No internet") : "Not connected", up && r.internet ? "" : "warn",
+      r.error ? "Last answer " + r.ageS + " s ago: " + r.error : up ? "On " + r.uplink + (r.where === "car" ? " (car hotspot)" : "") + (r.signal ? " · " + sig(r.signal) : "") : r.auto ? "Looking for home Wi-Fi or the car hotspot" : "Waiting for the car hotspot", !!r.error);
+    $("lk-foot").textContent = links.helper ? "" : "One-tap switching needs the S1 Dash Switches app";
+  }
+  function lkAsk(title, text, ok, f) { openModal(title, text, "", ok, f); }
+  $("links").addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".btn"); if (!b) return;
+    var k = b.getAttribute("data-lk"), more = b.getAttribute("data-lka"), op = b.getAttribute("data-op");
+    function soon() { lkTicks = 1; setTimeout(function () { lkTicks = 5; }, 150); }
+    if (more) { B.linkAndroid(more === "hotspot" && links.helper && /Modify system settings/.test(links.hotspot.note) ? "hotspotAllow" : more); return; }
+    if (k) {
+      var on = links[k] && links[k].state === "on", go1 = function () { B.linkSet(k, !on); soon(); };
+      if (k === "bluetooth" && on && (links.bluetooth.uses.length || links.bluetooth.devices.length))
+        lkAsk("Turn Bluetooth off?", links.bluetooth.uses.length ? "Right now " + links.bluetooth.uses.join(", and ") + ". Turning it off ends that." : links.bluetooth.devices.join(", ") + " will disconnect.", "Turn off", go1);
+      else if (k === "wifi" && !on && links.hotspot && links.hotspot.state === "on")
+        lkAsk("Switch to Wi-Fi?", "The hotspot goes off first, so the repeater, OpenHaldex and your phone lose their connection. In the car, leave Wi-Fi off.", "Switch", go1);
+      else if (k === "hotspot" && on)
+        lkAsk("Turn the hotspot off?", "Everything on it loses its connection: the repeater, OpenHaldex and your phone.", "Turn off", go1);
+      else go1();
+      return;
+    }
+    if (op) { B.relayOp(op); soon(); return; }
+    if (b.id === "lk-restart") {
+      openModal("Restart the repeater?", "Restarting its Wi-Fi takes a few seconds. A full reboot takes about 90 seconds, and puts it back on Auto.", '<div class="row" id="lk-reboot">Full reboot<span class="chev">›</span></div>', "Restart Wi-Fi", function () { B.relayOp("restart"); soon(); });
+      $("lk-reboot").onclick = function () { closeModal(); B.relayOp("reboot"); soon(); };
+    }
+    if (b.id === "lk-token") {
+      openModal("The repeater's token", "", '<input class="tok" id="lk-tok" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">', "Save", function () {
+        if (!B.relayToken(tok.value)) lkAsk("That isn't a token", "It's 32 characters or more, with no spaces.", null, null);
+        lkTicks = 0;
+      });
+      var tok = $("lk-tok"); tok.focus();
+    }
+  });
+
   // ---------- keys: remote, MMI knob, steering wheel (#1078) ----------
   // The car's controls reach the Tbox through CarPlay as ordinary key events, like a remote's.
   // Arrows / Tab / the knob move a highlight, OK / Enter presses, Back / Escape goes back.
