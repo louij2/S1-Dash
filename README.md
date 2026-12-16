@@ -34,6 +34,7 @@ as OEM+.
 - **ECU files**: five slots for CAL files. S1 Dash checks the car, hands the file and dongle to SimosTools
   for the flash, then runs a health check when you come back.
 - **Open SimosTools** from the menu; the app lets go of the dongle and takes it back when you return.
+- **Connections**: Wi-Fi, Bluetooth, the unit's hotspot and the car's Wi-Fi repeater on one screen with big buttons, one tap from the Wi-Fi icon by the clock or from the menu, and by knob. It asks first when something would drop: Bluetooth off while a log records or a dongle is connected, the hotspot off, Wi-Fi on while the hotspot is up. Android doesn't let an app built for current versions switch these, so a small helper app, **S1 Dash Switches** (`switches/`, no screen, answers only apps signed with the same key), does it; without it a tap opens Android's own panel. The hotspot switch needs *Modify system settings* allowed once for the helper. The repeater part talks to a small control API on the repeater (status, car only, auto, restart, reboot) and needs its token once, which stays on the unit.
 
 ## Screens
 
@@ -59,6 +60,10 @@ real SimosTools log (a third-gear pull, engine readings only); everything else i
 | Trips & tracker | Fault memory | Replaying a log |
 |---|---|---|
 | ![](docs/screens/trips.png) | ![](docs/screens/faults.png) | ![](docs/screens/replay.png) |
+
+| Connections, in the car | Connections, at home without the helper |
+|---|---|
+| ![](docs/screens/connections.png) | ![](docs/screens/connections-home.png) |
 
 | Clutch slipping warning | Left-hand drive keys | ECU files |
 |---|---|---|

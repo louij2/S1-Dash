@@ -32,6 +32,7 @@ class KeepAliveService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        DataHub.init(this)   // Android can bring this service back by itself after ending the app; it crashed here without this
         if (intent?.action == ACTION_DISCONNECT) {
             DataHub.disconnectByUser()
             stopSelf()

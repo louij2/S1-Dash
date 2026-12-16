@@ -26,6 +26,7 @@
       <div class="row" data-go="faults">Fault memory<span class="val" id="m-dtc"></span></div>
       <div class="row" data-go="logger">Data logger<span class="val" id="m-log"></span></div>
       <div class="row" data-go="tune">ECU files<span class="val" id="m-tune"></span></div>
+      <div class="row" data-go="connect">Connections<span class="val">Wi-Fi, Bluetooth, repeater</span></div>
       <div class="row" data-go="settings">Settings<span class="val"></span></div>
     </div>
     <!-- Your car, like the MMI's main menu: your paint, with brake lights and hazards live -->
@@ -198,6 +199,15 @@
     <div class="sk bl" data-back>Back</div>
     <div class="sk bm" id="f-read">Scan</div>
     <div class="sk br" id="f-clear">Clear…</div>
+  </section>
+
+  <!-- Connections (#1472): this unit's radios and the car's repeater, without Android's swipe-down shade -->
+  <section class="screen" id="connect">
+    <div class="hdr"><div class="title"><span>Car ›</span> Connections</div><div class="status"><span class="dtc" data-go="faults"></span><span class="amb"></span><b class="clock"></b></div></div>
+    <div class="links" id="links"></div>
+    <div class="sk bl" data-back>Back</div>
+    <div class="sk bm" id="lk-foot"></div>
+    <div class="sk br" data-go="perf">Performance</div>
   </section>
 
   <!-- Data logger -->

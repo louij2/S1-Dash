@@ -51,6 +51,8 @@ shot perf-autorec.png   800,480   "screen=perf&autorec"                    # the
 shot logger-slot.png    800,480   "screen=logger&autoLog=both&autoLogSlot=2"   # auto-record on WOT and while MAP 2 runs
 shot perf-chips.png     800,480   "screen=perf&autorec&ecudown&ohdown&upwait"  # every top bar chip at once
 shot faults.png         800,480   "screen=faults"
+shot connections.png    800,480   "screen=connect"                        # in the car: hotspot on, Wi-Fi off
+shot connections-home.png 800,480 "screen=connect&lk=home"               # docked at home, without the Switches helper
 
 # Settings: the page list, then the pages
 shot settings.png        800,480  "screen=settings&$slots"

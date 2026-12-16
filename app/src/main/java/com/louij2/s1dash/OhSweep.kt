@@ -53,13 +53,16 @@ object OhSweep {
     fun looksLikeOpenHaldex(body: String): Boolean = body.contains("\"lockTarget\"") && body.contains("\"mode\"")
 
     /** The first address that answers like OpenHaldex, or null. Takes a few seconds. */
-    fun find(ctx: Context): String? {
+    fun find(ctx: Context): String? = find { probe(ctx, it) }
+
+    /** The first address on this device's small subnets that [test] knows; the car repeater is found this way too (#1472). */
+    fun find(test: (String) -> Boolean): String? {
         val candidates = localSubnets().flatMap { (ip, prefix) -> hosts(ip, prefix) }.distinct()
         if (candidates.isEmpty()) return null
         val pool = Executors.newFixedThreadPool(PARALLEL)
         val hit = AtomicReference<String?>(null)
         try {
-            for (host in candidates) pool.execute { if (hit.get() == null && probe(ctx, host)) hit.compareAndSet(null, host) }
+            for (host in candidates) pool.execute { if (hit.get() == null && test(host)) hit.compareAndSet(null, host) }
             pool.shutdown()
             pool.awaitTermination(30, TimeUnit.SECONDS)
         } finally {
