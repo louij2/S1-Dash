@@ -116,12 +116,12 @@ object HslChannels {
      * The requests that put the list into HSL's table, cut up the way SimosTools does (UDSlog.kt): 0x8F bytes
      * at a time, each written where the one before it ended. Every one is answered `7E 00 <its size>`.
      */
-    val FRAMES: List<ByteArray> = run {
+    fun frames(d: MapSlot.Dialect = MapSlot.dialect): List<ByteArray> = run {
         val t = ArrayList<Byte>()
         for ((addr, len) in reads) { t.add(len.toByte()); t.addAll(MapSlot.be4(addr).toList()) }
         t.add(0)
         t.chunked(CHUNK).mapIndexed { i, c ->
-            byteArrayOf(0x3E, 0x32) + MapSlot.be4(MapSlot.TABLE + i * CHUNK) + byteArrayOf((c.size shr 8).toByte(), c.size.toByte()) + c.toByteArray()
+            byteArrayOf(0x3E, d.write) + MapSlot.be4(MapSlot.TABLE + i * CHUNK) + byteArrayOf((c.size shr 8).toByte(), c.size.toByte()) + c.toByteArray()
         }
     }
 

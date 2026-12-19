@@ -16,7 +16,9 @@ import java.util.concurrent.ConcurrentHashMap
 /** The real polling loop against a made-up SC8H65 with the HSL patch: warm-up, the table, a recording, and refusals. */
 class HslPollTest {
     /** [longList] false: HSL takes only the short table. [silentRead]: takes the long one, but won't read it back. */
-    private class FakeEcu(val software: String = "0003", val longList: Boolean = true, val silentRead: Boolean = false) : UdsTransport {
+    /** [standalone]: BinToolz' SL HSL v1.1 alone, as on the S1 (#1448): only 3E 02 / 3E 04 <table> FF FF, NRC 12 for 3E 32 and 3E 33. */
+    private class FakeEcu(val software: String = "0003", val longList: Boolean = true, val silentRead: Boolean = false,
+                          val standalone: Boolean = false) : UdsTransport {
         override val label = "test"
         override val multiFrame = true
         val asked: MutableList<String> = Collections.synchronizedList(ArrayList())
@@ -29,8 +31,12 @@ class HslPollTest {
             asked += BridgeFramer.hex(req, 8)
             Thread.sleep(5)
             if (req[0] == 0x3E.toByte()) {
+                val write = if (standalone) 0x02.toByte() else 0x32.toByte()
+                val read = if (standalone) 0x04.toByte() else 0x33.toByte()
+                if (req[1] != write && req[1] != read) return byteArrayOf(0x7F, 0x3E, 0x12)
+                if (standalone && req[1] == read && (req.size != 8 || u(req, 6) != 0xFF || u(req, 7) != 0xFF)) return byteArrayOf(0x7F, 0x3E, 0x13)
                 val at = (u(req, 4) shl 8 or u(req, 5)) - 0xE700
-                if (req[1] == 0x32.toByte()) {
+                if (req[1] == write) {
                     if (!longList && req.size > 60) return byteArrayOf(0x7F, 0x3E, 0x31)
                     System.arraycopy(req, 8, table, at, req.size - 8)
                     return byteArrayOf(0x7E, 0, (req.size - 8).toByte())
@@ -77,6 +83,7 @@ class HslPollTest {
         DataHub::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(null, sp)
         prefs["mapSlot"] = "1"
         DataHub.status.clear(); DataHub.ecuInfo = emptyMap(); DataHub.dropEcuValues()
+        MapSlot.dialect = MapSlot.Dialect.SWITCH
         val unsafe = Class.forName("sun.misc.Unsafe").getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null)
         val ctx = unsafe.javaClass.getMethod("allocateInstance", Class::class.java).invoke(unsafe, ContextWrapper::class.java) as Context
         poller = EcuPoller(ctx, "bridge", "", "", connect = { ecu }).also { it.start() }
@@ -89,7 +96,29 @@ class HslPollTest {
         while (!ok()) { assertTrue("$what; status ${DataHub.status}", System.currentTimeMillis() < end); Thread.sleep(50) }
     }
 
-    @After fun stop() { record(false); poller?.stop(); Thread.sleep(200); DataHub.dropEcuValues(); DataHub.status.clear() }
+    @After fun stop() { record(false); poller?.stop(); Thread.sleep(200); DataHub.dropEcuValues(); DataHub.status.clear(); MapSlot.dialect = MapSlot.Dialect.SWITCH }
+
+    /** #1448: the S1's ECU has BinToolz' HSL alone, which said "refused 3E (NRC 12)" to SimosTools' 3E 32. */
+    @Test fun recordsOverStandaloneHsl() {
+        val ecu = FakeEcu(standalone = true)
+        setUp(ecu)
+        waitFor("the list is set") { DataHub.status["hsl"]?.startsWith("ready") == true && DataHub.status["ecuData"] != null }
+        assertEquals(MapSlot.Dialect.STANDALONE, MapSlot.dialect)
+        assertEquals(1.0, DataHub.get("mapSlotRaw")!!, 0.0)
+        ecu.kmh = 60
+        Thread.sleep(1500)
+        val seen = SimosFeed.last()
+        record(true)
+        Thread.sleep(3000)
+        val rows = SimosFeed.after(seen)
+        assertTrue("all HSL", rows.all { it.hsl })
+        assertTrue("${rows.size} rows in 3 s", rows.size >= 30)
+        assertEquals(50.0, DataHub.get("wgFinal")!!, 1e-9)
+        val asked = ecu.asked.toList()
+        val sub3E = asked.filter { it.startsWith("3E") }.map { it.substring(3, 5) }.toSet()
+        assertEquals("only these 3E sub-functions: $sub3E", setOf("32", "02", "04"), sub3E)   // 32 once, refused; never 33 or 10
+        assertEquals("the switch-patch table is tried once", 1, asked.count { it.startsWith("3E 32") })
+    }
 
     @Test fun recordsOverHsl() {
         val ecu = FakeEcu()
