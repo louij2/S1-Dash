@@ -297,9 +297,7 @@ class EcuPoller(
                 return
             }
             slotTable = false
-            val reqs = if (full) HslChannels.FRAMES else listOf(MapSlot.table())
-            var r: ByteArray? = null
-            val taken = reqs.all { req -> r = send(t, req, 800); MapSlot.tableTaken(r, req) }
+            val (taken, r) = putTable(t) { d -> if (full) HslChannels.frames(d) else listOf(MapSlot.table(d = d)) }
             DataHub.status["mapSlotReply"] = MapSlot.describe(r)
             if (taken) {
                 slotTable = true; tableFull = full; slotFails = 0
@@ -331,7 +329,7 @@ class EcuPoller(
 
     /** Reads whichever table is set: the map slot from either, and the log list's values when it's that one. */
     private fun readTable(t: UdsTransport): DoubleArray? {
-        val r = send(t, MapSlot.READ, 800)
+        val r = send(t, MapSlot.read(), 800)
         val values = if (tableFull) HslChannels.decode(r) else null
         val v = if (tableFull && values == null) null else MapSlot.parse(r)
         DataHub.status["mapSlotReply"] = MapSlot.describe(r)
@@ -391,10 +389,9 @@ class EcuPoller(
         val kmh = DataHub.get("ecuSpeed") ?: DataHub.get("speed")
         if (kmh != null && kmh > 1) return
         autoProbed = true
-        val req = MapSlot.table()
-        val r = send(t, req, 800)
+        val (taken, r) = putTable(t) { d -> listOf(MapSlot.table(d = d)) }
         DataHub.status["mapSlotReply"] = MapSlot.describe(r)
-        if (MapSlot.tableTaken(r, req)) {
+        if (taken) {
             slotTable = true; tableFull = false; slotFails = 0
             DataHub.setSetting("mapSlot", "1")
             DataHub.status["mapSlot"] = "HSL found: map slot reading switched on"
@@ -402,10 +399,29 @@ class EcuPoller(
         }
     }
 
+    /**
+     * Puts a table into HSL's buffer in the dialect the ECU last took; when the ECU says it doesn't know that
+     * sub-function (NRC 12), once more in the other one (#1448: the S1's standalone HSL patch). The same table at
+     * the same address either way. Returns whether it was taken, and the ECU's last answer.
+     */
+    private fun putTable(t: UdsTransport, build: (MapSlot.Dialect) -> List<ByteArray>): Pair<Boolean, ByteArray?> {
+        var d = MapSlot.dialect
+        var r: ByteArray? = null
+        for (attempt in 0..1) {
+            val taken = build(d).all { req -> r = send(t, req, 800); MapSlot.tableTaken(r, req) }
+            if (taken) { MapSlot.dialect = d; return true to r }
+            if (!MapSlot.wrongDialect(r)) break
+            d = d.other()
+        }
+        return false to r
+    }
+
     /** Waits as long as the ceiling needs, then sends. Every request to the ECU goes through here. */
     private fun send(t: UdsTransport, req: ByteArray, timeoutMs: Long = 600, singleFrame: Boolean = false): ByteArray? {
         val wait = guard.waitMs()
         if (wait > 0) Thread.sleep(wait)
+        // 3E carries HSL: only its table and read sub-functions, never another (the standalone patch's 3E 10 leaves the program)
+        require(req.isEmpty() || req[0] != 0x3E.toByte() || req.size < 2 || req[1] == 0.toByte() || req[1] == 0x80.toByte() || req[1] in MapSlot.SAFE_SUBS) { "3E sub-function not allowed" }
         guard.sent()
         return t.request(req, timeoutMs, singleFrame)
     }

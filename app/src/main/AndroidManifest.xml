@@ -62,6 +62,8 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <!-- Start-up: ask Tailscale to connect (its IPNReceiver) -->
+        <package android:name="com.tailscale.ipn" />
     </queries>
 
     <application

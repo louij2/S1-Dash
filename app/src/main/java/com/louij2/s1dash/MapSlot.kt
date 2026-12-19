@@ -12,20 +12,42 @@ package com.louij2.s1dash
  * 0xD000F806 = what the stalk menu has selected before it commits. The slot number is the raw value
  * + 1 by default (0 = slot 1; the patch's rev-needle readout is 1,000 rpm x (value + 1)); a setting
  * flips that if the car shows otherwise. Read-only: the table is HSL's own logging buffer.
+ *
+ * Two HSL dialects (#1448), same table address and layout, told apart by the ECU's answer:
+ * - [Dialect.SWITCH]: the switch patch's logger, what SimosTools' "Mode 3E" sends: write `3E 32`, read `3E 33 <table>`.
+ * - [Dialect.STANDALONE]: BinToolz' "SL HSL v1.1" on its own (the S1's ECU), VW_Flash's "HSL" mode:
+ *   write `3E 02`, read `3E 04 <table> FF FF`. It answers `3E 32` with NRC 12 (sub-function not supported).
+ * Only these four sub-functions are ever sent. The standalone patch also has `3E 10`, which jumps out of the
+ * running program: never sent (see [SAFE_SUBS]).
  */
 object MapSlot {
     const val TABLE = 0xB001E700L
     const val ACTIVE = 0xD000F801L
     const val MENU = 0xD000F806L
 
-    fun table(addrs: List<Long> = listOf(ACTIVE, MENU)): ByteArray {
+    enum class Dialect(val write: Byte, val read: Byte) {
+        SWITCH(0x32, 0x33), STANDALONE(0x02, 0x04);
+        fun other() = if (this == SWITCH) STANDALONE else SWITCH
+    }
+    /** The one the ECU last took a table in; SimosTools' first, as before. */
+    @Volatile var dialect = Dialect.SWITCH
+    /** The 3E sub-functions S1 Dash may send. */
+    val SAFE_SUBS = setOf<Byte>(0x32, 0x33, 0x02, 0x04)
+
+    fun table(addrs: List<Long> = listOf(ACTIVE, MENU), d: Dialect = dialect): ByteArray {
         val t = ArrayList<Byte>()
         addrs.forEach { a -> t.add(1); for (s in intArrayOf(24, 16, 8, 0)) t.add((a shr s).toByte()) }
         t.add(0)
-        return byteArrayOf(0x3E, 0x32) + be4(TABLE) + byteArrayOf((t.size shr 8).toByte(), t.size.toByte()) + t.toByteArray()
+        return byteArrayOf(0x3E, d.write) + be4(TABLE) + byteArrayOf((t.size shr 8).toByte(), t.size.toByte()) + t.toByteArray()
     }
 
-    val READ: ByteArray = byteArrayOf(0x3E, 0x33) + be4(TABLE)
+    /** Reads the table back: every value, in table order. The standalone patch also wants a most-entries count. */
+    fun read(d: Dialect = dialect): ByteArray =
+        byteArrayOf(0x3E, d.read) + be4(TABLE) + if (d == Dialect.STANDALONE) byteArrayOf(0xFF.toByte(), 0xFF.toByte()) else byteArrayOf()
+
+    /** The ECU doesn't know this sub-function: the other dialect may be the one it has. */
+    fun wrongDialect(r: ByteArray?): Boolean =
+        r != null && r.size >= 3 && r[0] == 0x7F.toByte() && r[1] == 0x3E.toByte() && r[2] == 0x12.toByte()
 
     /** The table write was taken: `7E 00 <size of the table>`. */
     fun tableTaken(r: ByteArray?, req: ByteArray): Boolean {

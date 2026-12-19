@@ -48,14 +48,14 @@ class HslChannelsTest {
 
     private fun sample(ram: Map<Long, Int> = pull): DoubleArray {
         val ecu = FakeHsl(ram)
-        for (f in HslChannels.FRAMES) assertTrue(MapSlot.tableTaken(ecu.request(f), f))
-        return HslChannels.decode(ecu.request(MapSlot.READ))!!
+        for (f in HslChannels.frames(MapSlot.Dialect.SWITCH)) assertTrue(MapSlot.tableTaken(ecu.request(f), f))
+        return HslChannels.decode(ecu.request(MapSlot.read(MapSlot.Dialect.SWITCH)))!!
     }
 
     private fun DoubleArray.of(name: String) = this[HslChannels.ALL.indexOfFirst { it.name == name }]
 
     @Test fun tableIsCutUpLikeSimosTools() {
-        val f = HslChannels.FRAMES
+        val f = HslChannels.frames(MapSlot.Dialect.SWITCH)
         assertEquals(2, f.size)
         assertEquals(0x8F, f[0].size - 8)
         assertEquals("3E 32 B0 01 E7 00 00 8F", BridgeFramer.hex(f[0].copyOf(8), 8))
@@ -63,7 +63,7 @@ class HslChannelsTest {
         assertEquals(0, f[1].last().toInt())
         assertEquals(HslChannels.CHANNELS * 5 + 1, f.sumOf { it.size - 8 })
         // the two slot bytes first, as in the short table
-        assertArrayEquals(MapSlot.table().copyOfRange(8, 18), f[0].copyOfRange(8, 18))
+        assertArrayEquals(MapSlot.table(d = MapSlot.Dialect.SWITCH).copyOfRange(8, 18), f[0].copyOfRange(8, 18))
     }
 
     @Test fun decodesAPull() {
@@ -88,8 +88,8 @@ class HslChannelsTest {
 
     @Test fun mapSlotReadsFromTheLongReplyToo() {
         val ecu = FakeHsl(pull)
-        HslChannels.FRAMES.forEach { ecu.request(it) }
-        assertEquals(2 to 3, MapSlot.parse(ecu.request(MapSlot.READ)))
+        HslChannels.frames(MapSlot.Dialect.SWITCH).forEach { ecu.request(it) }
+        assertEquals(2 to 3, MapSlot.parse(ecu.request(MapSlot.read(MapSlot.Dialect.SWITCH))))
     }
 
     @Test fun wrongRepliesAreNotReadings() {

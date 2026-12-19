@@ -12,8 +12,30 @@ class MapSlotTest {
 
     @Test fun tableLikeSimosTools() {
         // 3E 32, table address, count 11, then [len addr] x2 and the closing 0
-        assertArrayEquals(hex("3e 32 b0 01 e7 00 00 0b 01 d0 00 f8 01 01 d0 00 f8 06 00"), MapSlot.table())
-        assertArrayEquals(hex("3e 33 b0 01 e7 00"), MapSlot.READ)
+        assertArrayEquals(hex("3e 32 b0 01 e7 00 00 0b 01 d0 00 f8 01 01 d0 00 f8 06 00"), MapSlot.table(d = MapSlot.Dialect.SWITCH))
+        assertArrayEquals(hex("3e 33 b0 01 e7 00"), MapSlot.read(MapSlot.Dialect.SWITCH))
+    }
+
+    @Test fun standaloneHslDialect() {
+        // BinToolz SL HSL v1.1 (VW_Flash "HSL" mode): same table and address, 3E 02 to write, 3E 04 ... FF FF to read
+        val d = MapSlot.Dialect.STANDALONE
+        assertArrayEquals(hex("3e 02 b0 01 e7 00 00 0b 01 d0 00 f8 01 01 d0 00 f8 06 00"), MapSlot.table(d = d))
+        assertArrayEquals(hex("3e 04 b0 01 e7 00 ff ff"), MapSlot.read(d))
+        assertTrue(MapSlot.tableTaken(hex("7e 00 0b"), MapSlot.table(d = d)))
+        assertTrue(MapSlot.wrongDialect(hex("7f 3e 12")))
+        assertFalse(MapSlot.wrongDialect(hex("7f 3e 31")))
+        assertFalse(MapSlot.wrongDialect(hex("7f 22 12")))
+        assertFalse(MapSlot.wrongDialect(null))
+        assertEquals(MapSlot.Dialect.SWITCH, d.other())
+    }
+
+    @Test fun onlySafeSubFunctions() {
+        // the standalone patch's 3E 10 leaves the running program: nothing S1 Dash builds may use another sub-function
+        for (d in MapSlot.Dialect.values()) {
+            val reqs = listOf(MapSlot.table(d = d), MapSlot.read(d)) + HslChannels.frames(d)
+            for (r in reqs) assertTrue(r[1] in MapSlot.SAFE_SUBS)
+        }
+        assertFalse(0x10.toByte() in MapSlot.SAFE_SUBS)
     }
 
     @Test fun tableReply() {
