@@ -58,6 +58,8 @@ object DataHub {
         "carplayPkg" to "",           // the head unit's CarPlay app, picked in Settings (#1060)
         "carplayName" to "",
         "returnBubble" to "1",        // floating "S1" button over other apps to come back
+        "openAtBoot" to "1",          // open S1 Dash when the unit starts (the dash only, not the phone sending to it)
+        "tailscaleAtBoot" to "1",     // and ask Tailscale to connect, so logs can upload
         "adbHome" to "0",             // #1307: Wireless debugging back after a restart, home Wi-Fi only
         "adbHomeWifi" to "",          // home Wi-Fi names, one per line
         "stayConnected" to "1",       // keep OpenHaldex and the dongle going behind CarPlay (#1061)

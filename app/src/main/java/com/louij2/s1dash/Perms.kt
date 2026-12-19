@@ -19,7 +19,7 @@ import org.json.JSONObject
 object Perms {
     fun state(ctx: Context): String {
         val o = JSONObject()
-        if (DataHub.setting("returnBubble") == "1") o.put("overlay", Settings.canDrawOverlays(ctx))
+        if (DataHub.setting("returnBubble") == "1" || DataHub.setting("openAtBoot") == "1") o.put("overlay", Settings.canDrawOverlays(ctx))
         if (DataHub.setting("stayConnected") == "1") {
             o.put("notif", (ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).areNotificationsEnabled())
             o.put("battery", (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName))

@@ -55,6 +55,8 @@
     <!-- Lets the "Open SimosTools" button find the app on Android 11+ -->
     <queries>
         <package android:name="com.app.simostools" />
+        <!-- Start-up: ask Tailscale to connect (its IPNReceiver) -->
+        <package android:name="com.tailscale.ipn" />
         <!-- The CarPlay switch lists launchable apps to pick the CarPlay one (#1060) -->
         <intent>
             <action android:name="android.intent.action.MAIN" />

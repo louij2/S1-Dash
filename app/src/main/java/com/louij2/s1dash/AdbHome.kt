@@ -186,5 +186,6 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             if (ctx.getSharedPreferences("s1dash", Context.MODE_PRIVATE).getString("adbHome", "0") == "1") AdbHome.scheduleBoot(ctx)
         }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) StartUp.onBoot(ctx)
     }
 }
