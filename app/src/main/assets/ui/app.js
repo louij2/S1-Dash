@@ -27,9 +27,11 @@
     "gLat", "gLon", "bmVolts", "bmTemp", "bmSoc",
     "ambientTemp", "injDi", "injMpi", "airflow", "airmass", "wgFinal", "exhFlow", "intFlow", "combMode", "fuelFlowSp", "wgBase", "wgI", "wgPd",
     "putIInhibit", "dvPos", "valveLift", "wgSp",
-    "ambientBar", "misfires", "turbo", "dtcEcu", "dtcHaldex", "bmCharging", "hxFinTemp"];
+    "ambientBar", "misfires", "turbo", "dtcEcu", "dtcHaldex", "bmCharging", "hxFinTemp",
+    "hxLimp", "hxFaultStored", "hxAwdLamp", "hxTemp", "hxHaldexCan", "hxBusFps", "ohWakeThr"];   // #1508
   var RP_STEP = ["gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex", "combMode", "putIInhibit", "valveLift",
-    "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw"];
+    "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw",
+    "hxLimp", "hxFaultStored", "hxAwdLamp", "hxHaldexCan"];
   var RP_SIMOS = (function () {
     function same(v) { return v; }
     function hpa(v) { return v / 10; }
@@ -161,8 +163,20 @@
   }
 
   function demoBridge() {
+    // Alerts (#1508) for the screenshots: ?alert shows the 19 Dec limp mode (+ the CAN sleep risk with ?alert=2), and a short history.
+    var aNow = Date.now(), aq = (location.search.match(/[?&]alert=?(\w*)/) || [])[1];
+    var demoAlerts = aq === undefined ? [] : [
+      { n: 1, rule: "coolantHot", level: "crit", title: "Coolant hot", detail: "112 °C. Ease off; stop if it keeps rising.", at: aNow - 3 * 86400000, resolvedAt: aNow - 3 * 86400000 + 95000, dismissedAt: 0, values: { coolant: 112 } },
+      { n: 2, rule: "knock", level: "warn", title: "Knock", detail: "Average -3.4° timing pulled. Ease off.", at: aNow - 86400000, resolvedAt: aNow - 86400000 + 4000, dismissedAt: aNow - 86400000 + 2000, values: { knockAvg: -3.4 } },
+      { n: 3, rule: "hxStored", level: "warn", title: "Fault stored in the Haldex", detail: "Not necessarily active now. Read it on the Faults page.", at: aNow - 600000, resolvedAt: 0, dismissedAt: aNow - 590000, values: {} },
+      { n: 4, rule: "hxLimp", level: "crit", title: "Haldex in limp mode", detail: "4WD may be off. Drive gently, then scan the Haldex (OpenHaldex Faults, or VCDS 22).", at: aNow - 60000, resolvedAt: 0, dismissedAt: 0, values: { hxTemp: 14, hxLock: 6, hxMode: 5 } }
+    ].concat(aq === "2" ? [{ n: 5, rule: "ohSleepRisk", level: "crit", title: "OpenHaldex could sleep while driving", detail: "The car's bus is at 1310 frames/s and OpenHaldex sleeps below 1350. Turn its CAN sleep off, or set the wake threshold well below the running rate.", at: aNow - 30000, resolvedAt: 0, dismissedAt: 0, values: { hxBusFps: 1310, ohWakeThr: 1350 } }] : []);
+    function demoAlertsJson() {
+      var act = demoAlerts.filter(function (x) { return !x.resolvedAt; }).sort(function (a, b) { return (b.level === "crit") - (a.level === "crit") || b.at - a.at; });
+      return JSON.stringify({ active: act, total: demoAlerts.length });
+    }
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", openAtBoot: "1", tailscaleAtBoot: "1", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", openAtBoot: "1", tailscaleAtBoot: "1", alertChime: "1", alertOverlay: "1", alertExpertMin: "0", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -270,7 +284,7 @@
           fpDiSp: 150 + pull * 205, fpMpiSp: 5, lpfpDuty: 30 + pull * 45, boostDev: -pull * 0.04, lambdaDev: -pull * 0.01, fpDiDev: -pull * 5, fpMpiDev: -0.2, pedal: pull * 100, battery: 14.2, ecuSpeed: 60 + pull * 40, gear: 3, misfires: 0, turbo: 40 + pull * 120,
           torque: 60 + pull * 310, clutchSlip: demoSlip ? 8 : 0, clutchLoad: demoSlip ? 94 : 22, clutchWarn: demoSlip ? 1 : 0,
           hxMode: 2, hxLock: 30 + pull * 60, hxLockTarget: 30 + pull * 65, hxClutchTemp: Math.min(70, 30 + t * 0.15 + pull * 6),
-          hxModuleTemp: 24, hxFinTemp: 22, hxVolts: 13.9, hxBrake: /[?&]brake/.test(location.search) ? 1 : 0, hxHazard: /[?&]haz/.test(location.search) ? 1 : 0, hxHandbrake: 0, bmVolts: /[?&]bathigh/.test(location.search) ? 15.32 : 14.28 - pull * 0.12, bmTemp: 21, bmSoc: 100, bmCharging: 1, hxTempProt: 0, dtcEcu: 2, dtcHaldex: 0,
+          hxModuleTemp: 24, hxFinTemp: 22, hxLimp: /[?&]alert/.test(location.search) ? 1 : 0, hxFaultStored: /[?&]alert/.test(location.search) ? 1 : 0, hxTemp: 14, hxBusFps: /[?&]alert=2/.test(location.search) ? 1310 : 1420, ohWakeThr: /[?&]alert=2/.test(location.search) ? 1350 : 500, hxVolts: 13.9, hxBrake: /[?&]brake/.test(location.search) ? 1 : 0, hxHazard: /[?&]haz/.test(location.search) ? 1 : 0, hxHandbrake: 0, bmVolts: /[?&]bathigh/.test(location.search) ? 15.32 : 14.28 - pull * 0.12, bmTemp: 21, bmSoc: 100, bmCharging: 1, hxTempProt: 0, dtcEcu: 2, dtcHaldex: 0,
           gLat: Math.sin(t * 0.31) * 0.95, gLon: -pull * 0.45 + Math.max(0, -Math.sin(t * 0.5 + 0.6)) * 0.8 };
         // Map slot: slot 1, the stalk menu choosing slot 3 for a few seconds, then slot 3, and back.
         var mph = t % 40, mcur = Math.floor(t / 40) % 2 ? 2 : 0;
@@ -279,7 +293,7 @@
         rpTick();
         var replaying = !!(rp.log && rp.running);
         if (replaying) { v = replayAt(rp.log, rpPos()); if (v.boost !== undefined) rp.peak = Math.max(rp.peak, v.boost); }
-        var out = { v: v, s: { mapSlot: "reading (HSL)", mapSlotReply: "reply 7E 02 02", hsl: "ready: 49 channels", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
+        var out = { v: v, s: { alerts: demoAlertsJson(), ohSleep: "aggressive", mapSlot: "reading (HSL)", mapSlotReply: "reply 7E 02 02", hsl: "ready: 49 channels", oh: /[?&]ohdown/.test(location.search) ? "reconnecting" : "demo", simos: /[?&]simos/.test(location.search) ? "connected" : undefined, ecu: /[?&]ecudown/.test(location.search) ? "adapter not found" : /[?&]simos/.test(location.search) ? "in use by SimosTools" : /[?&]elm/.test(location.search) ? "connected (ELM327)" : "demo", ecuData: /[?&]elm/.test(location.search) ? "core" : undefined, ecuRate: /[?&]elm/.test(location.search) ? "3.2" : undefined, ohCfg: demoCfg, ohBackupMsg: demoMsg, ohRestore: demoRestore, bm6: "demo",
           bmAlert: /[?&]bathigh/.test(location.search) ? JSON.stringify({ code: "high", level: 2, text: "Battery 15.3 V: charging too high, voltage regulator? Switch off what you can" }) : "" },  peak: replaying ? rp.peak : /[?&]still/.test(location.search) ? 1.78 : peak, logging: logging || autoRec, logMode: logging ? "manual" : autoRec ? "auto" : "", logWhy: !logging && autoRec ? "WOT" : "", logSince: logging ? logAt : autoRec ? t0 : 0, replay: rpBrief() || undefined, t: Date.now() };
         demoTyres(v, out.s, t);
         return JSON.stringify(out);
@@ -475,6 +489,11 @@
       cfgExport: function () { setTimeout(function () { window.cfgDone("Saved: s1dash-settings-demo.json"); }, 300); },
       cfgImport: function () { setTimeout(function () { window.cfgPreview(/[?&]badcfg/.test(location.search) ? { error: "not an S1 Dash settings file" } : { count: 64, changed: 3, skipped: 1, from: "2026-12-11T08:10:00+00:00", version: "0.1.41" }); }, 300); },
       cfgApply: function () { return 64; },
+      alertHistory: function () { return JSON.stringify(demoAlerts.slice().reverse()); },
+      alertDismiss: function (n) { demoAlerts.forEach(function (x) { if (x.n === n) x.dismissedAt = Date.now(); }); },
+      alertShowAgain: function (n) { demoAlerts.forEach(function (x) { if (x.n === n && !x.resolvedAt) x.dismissedAt = 0; }); },
+      alertClearHistory: function () { demoAlerts = demoAlerts.filter(function (x) { return !x.resolvedAt; }); },
+      alertTestChime: function () {},
       connLog: function () { return "21 Nov 10:00:01  sources started\n21 Nov 10:00:02  OpenHaldex: connected\n21 Nov 10:00:03  ECU: connected (SimosTools dongle)\n21 Nov 10:04:12  ECU: BLE link dropped (status 8: link timeout, the radio lost the dongle), asking again"; },
       calState: function () {
         var o = { state: cal.state, message: "", slots: cal.slots };
@@ -1278,6 +1297,85 @@
       if (st.lastElementChild.getBoundingClientRect().right <= end) break;
     }
   }
+  // ---------- alerts (#1508): the ones going on now come with the snapshot; worst first ----------
+  var alertIdx = 0, alertShown = null;
+  function alertsNow() {
+    var a = [];
+    try { a = JSON.parse(snap.s.alerts || "{}").active || []; } catch (e) {}
+    return a.filter(function (x) { return !x.dismissedAt; });
+  }
+  function alertBar() {
+    var b = $("alertbar");
+    if (!b) {
+      b = document.createElement("div"); b.id = "alertbar"; b.className = "alertbar"; b.hidden = true;
+      b.innerHTML = '<div class="atxt" id="ab-txt"><div class="at" id="ab-t"></div><div class="ad" id="ab-d"></div></div>' +
+        '<span class="btn" id="ab-next"></span><span class="btn" id="ab-all">All</span><span class="btn" id="ab-ok">Dismiss</span>';
+      document.body.appendChild(b);
+      $("ab-ok").onclick = function () { alertDismissShown(); };
+      $("ab-next").onclick = function () { alertIdx++; renderAlerts(); };
+      $("ab-all").onclick = showAlertHistory;
+      $("ab-txt").onclick = showAlertHistory;
+    }
+    return b;
+  }
+  function alertDismissShown() {
+    if (!alertShown) return;
+    if (typeof B.alertDismiss === "function") B.alertDismiss(alertShown.n);
+    alertShown.dismissedAt = Date.now();          // gone now, not at the next snapshot
+    var s = {}; try { s = JSON.parse(snap.s.alerts || "{}"); } catch (e) {}
+    (s.active || []).forEach(function (x) { if (x.n === alertShown.n) x.dismissedAt = Date.now(); });
+    snap.s.alerts = JSON.stringify(s);
+    renderAlerts();
+  }
+  function renderAlerts() {
+    var list = alertsNow(), b = alertBar();
+    if (!list.length || ($("intro") && !$("intro").hidden)) { b.hidden = true; alertShown = null; return; }   // not over the start-up car
+    if (alertIdx >= list.length) alertIdx = 0;
+    var a = list[alertIdx];
+    alertShown = a;
+    b.hidden = false;
+    b.className = "alertbar " + a.level;
+    $("ab-t").textContent = a.title;
+    $("ab-d").textContent = a.detail || "";
+    $("ab-next").style.display = list.length > 1 ? "" : "none";
+    $("ab-next").textContent = "Next " + (alertIdx + 1) + "/" + list.length;
+  }
+  /** The knob and keys while an alert is up and nothing is highlighted: OK dismisses, ‹ › step through them. */
+  function alertKey(k) {
+    if (!alertShown || modalOpen() || kfocus) return false;
+    if (k === "Enter" || k === " " || k === "Select") { alertDismissShown(); return true; }
+    if ((k === "ArrowRight" || k === "ArrowLeft") && alertsNow().length > 1) { alertIdx += k === "ArrowRight" ? 1 : alertsNow().length - 1; renderAlerts(); return true; }
+    return false;
+  }
+  var ALERT_VALUE = { hxTemp: ["Haldex", "°C"], hxLock: ["lock", "%"], hxMode: ["mode", ""], hxClutchTemp: ["clutch", "°C"], hxBusFps: ["bus", "fps"],
+    ohWakeThr: ["sleeps below", "fps"], coolant: ["coolant", "°C"], oil: ["oil", "°C"], clutchSlip: ["slip", "%"], clutchLoad: ["load", "%"],
+    knockAvg: ["knock", "°"], boost: ["boost", "bar"], dtcHaldex: ["codes", ""] };
+  function alertValues(v) {
+    return Object.keys(v || {}).map(function (k) {
+      var u = ALERT_VALUE[k] || [k, ""], x = v[k];
+      return u[0] + " " + (k === "hxMode" ? (MODES[x] || x) : Math.abs(x) < 10 && x % 1 ? x.toFixed(2) : Math.round(x)) + (u[1] ? " " + u[1] : "");
+    }).join(" · ");
+  }
+  function showAlertHistory() {
+    var h = [];
+    try { h = JSON.parse(typeof B.alertHistory === "function" ? B.alertHistory() : "[]"); } catch (e) {}
+    var rows = h.length ? h.map(function (a) {
+      var st = a.resolvedAt > 0 ? "ended " + when(a.resolvedAt).replace(/^\d+ \w+ /, "") :
+        a.resolvedAt < 0 ? "ended (S1 Dash restarted)" : a.dismissedAt ? "still on · dismissed" : "still on";
+      return '<div class="row"><span class="lv ' + a.level + '"></span>' + esc(when(a.at)) + " · " + esc(a.title) +
+        '<span class="st' + (a.resolvedAt === 0 ? " on" : "") + '">' + esc(st) + "</span>" +
+        '<div class="d">' + esc(a.detail || "") + (Object.keys(a.values || {}).length ? "<br>" + esc(alertValues(a.values)) : "") + "</div>" +
+        (a.resolvedAt === 0 && a.dismissedAt ? '<span class="btn" data-again="' + a.n + '">Show again</span>' : "") + "</div>";
+    }).join("") : '<div class="row dim">No alerts yet</div>';
+    openModal("Alerts", "Newest first, the last 200. Red = critical, amber = warning.", '<div class="ahist">' + rows + "</div>",
+      h.length ? "Clear list" : null, h.length ? function () { if (typeof B.alertClearHistory === "function") B.alertClearHistory(); closeModal(); } : null);
+    var again = document.querySelectorAll("#m-list [data-again]");
+    for (var i = 0; i < again.length; i++) again[i].onclick = function () {
+      if (typeof B.alertShowAgain === "function") B.alertShowAgain(+this.getAttribute("data-again"));
+      closeModal(); alertIdx = 0;
+    };
+  }
+
   function renderCommon() {
     if (settings.mapSlot !== "1" && /^HSL found: map slot reading switched on/.test(snap.s.mapSlot || "")) settings.mapSlot = "1";
     renderSlot();
@@ -1603,6 +1701,17 @@
     return "OpenHaldex didn't take " + MODES[modePending.mode] + ".";
   }
 
+  /** The Haldex's own state as OpenHaldex reports it (#1508): "OK", or what's wrong. */
+  function haldexHealth(v) {
+    var bad = [];
+    if (v.hxLimp === 1) bad.push("limp");
+    if (v.hxWarnFault === 1) bad.push("fault");
+    if (v.hxAwdLamp === 1) bad.push("lamp");
+    if (v.hxTempProt === 1) bad.push("too hot");
+    if (bad.length) return bad.join(", ");
+    if (v.hxFaultStored === 1) return "OK, codes stored";
+    return v.hxLimp === undefined && v.hxTempProt === undefined ? "--" : "OK";
+  }
   function renderAwd() {
     var v = snap.v, rows = $("modes").children;
     var note = modeNote(), el = $("a-modenote");
@@ -1616,10 +1725,15 @@
     $("a-lock").textContent = num(v.hxLock, 0) + " %";
     $("a-lockbar").style.width = (v.hxLock !== undefined ? Math.min(100, v.hxLock) : 0) + "%";
     $("a-target").textContent = num(v.hxLockTarget, 0) + " %";
-    $("a-clutch").textContent = fmt("°C", v.hxClutchTemp, 0);
-    $("a-module").textContent = fmt("°C", v.hxModuleTemp, 0);
+    // Live Diagnostics gives the clutch's own sensor; without it, the Haldex's temperature from its CAN messages (#1508).
+    $("a-clutch").textContent = v.hxClutchTemp === undefined && v.hxTemp !== undefined ? fmt("°C", v.hxTemp, 0) + " (CAN)" :
+      v.hxClutchTemp === undefined && v.hxModuleTemp === undefined ? "--" : (v.hxClutchTemp === undefined ? "--" : num(conv("°C", v.hxClutchTemp, 0)[0], 0)) + " / " + fmt("°C", v.hxModuleTemp, 0);
     $("a-volts").textContent = num(v.hxVolts, 1) + " V";
-    $("a-prot").textContent = v.hxTempProt === undefined ? "--" : v.hxTempProt ? "ON" : "Off";
+    $("a-prot").textContent = haldexHealth(v);
+    $("a-prot").style.color = /limp|fault|lamp|too hot/.test($("a-prot").textContent) ? "#ff6b74" : "";
+    var sl = snap.s.ohSleep, thr = v.ohWakeThr, fps = v.hxBusFps;
+    $("a-sleep").textContent = (fps !== undefined ? Math.round(fps) : "--") + " / " + (!sl ? "--" : sl === "off" ? "never" : (thr !== undefined ? Math.round(thr) : "?") + " fps");
+    $("a-sleep").style.color = sl && sl !== "off" && fps !== undefined && thr !== undefined && fps < thr * 1.15 ? "#ff6b74" : "";
     $("a-oh").textContent = snap.s.oh || "--";
     // Haldex voltage / temps come from OpenHaldex's live diagnostics, which the firmware ships switched off.
     var dn = $("a-diag"), dmsg = "";
@@ -3017,7 +3131,7 @@
       bkAlert = !!cfgWarning();
       bkHtml = (bkAlert ? wide('<div class="row alert" id="bk-warn">Settings changed since the backup<span class="btn" style="margin-left:auto">Fix…</span></div>') : "") +
         wide('<div class="row">Backups<span class="val">' + (newest ? nHere + " here, newest " + when(newest.at) : "none yet") + '</span><span class="btn" id="bk-now">Back up now</span><span class="btn" id="bk-restore">Restore…</span></div>') +
-        wide('<div class="row">Backup server<span class="sub">e.g. an s1-logs server</span><input id="bk-server" value="' + esc(settings.backupServer || "") + '" placeholder="this device only"></div>') +
+        wide('<div class="row">Backup server<span class="sub">blank = the paired s1-logs server</span><input id="bk-server" value="' + esc(settings.backupServer || "") + '" placeholder="the s1-logs server"></div>') +
         wide(stat("st-bk", "Last backup", s.ohRestore || s.ohBackupMsg || "made by itself when the settings change"));
     }
     cat("haldex", "OpenHaldex", settings.ohEnabled === "1" ? (s.oh || "--") : "off",
@@ -3123,6 +3237,16 @@
         sm.on && (!sm.allowed || !sm.pin || !sm.numbers || sm.phone === false));
     }
 
+    if (typeof B.alertHistory === "function") {
+      var nAl = alertsNow().length;
+      cat("alerts", "Alerts", nAl ? nAl + " going on" : "none now",
+        link("alert-history", "Alert history", "dismissed ones too") +
+        wide('<div class="row" data-set="alertChime" data-val="' + (settings.alertChime === "1" ? "0" : "1") + '"><span class="box' + (settings.alertChime === "1" ? " on" : "") +
+          '"></span>Chime for critical alerts<span class="sub">quiet, on the notification volume</span><span class="btn" id="alert-test">Test</span></div>') +
+        toggle("alertOverlay", "Show over CarPlay", "critical ones; needs display over other apps") +
+        wide(unitRow("alertExpertMin", "Remind me after Expert mode for", [["0", "Never"], ["15", "15 min"], ["30", "30 min"], ["60", "1 h"]])) +
+        wide('<div class="row dim" style="font-size:15px;white-space:normal">Critical alerts come up in red on every screen, and over CarPlay. Dismiss hides one until it ends and comes back, or gets worse. They come from OpenHaldex (limp mode, faults, the AWD lamp, overheating, CAN sleep, losing the Haldex), the engine and clutch, the battery and new fault codes.</div>'), nAl > 0);
+    }
     cat("controls", "Controls & CarPlay", canSwitch() ? (settings.carplayName || "CarPlay app not set") : "key tester",
       wide(unitRow("driveSide", "Back / Performance keys", [["rhd", "Right (right-hand drive)"], ["lhd", "Left (left-hand drive)"]])) +
       link("key-tester", "Key tester") +
@@ -3152,7 +3276,7 @@
         : toggle("demo", "Demo mode", "made-up readings")), u && (u.status === "ready" || u.status === "available"));
 
     // Page list order: look and feel, then the car's systems, then data, then the device itself (3 to a row).
-    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "ecuinfo", "battery", "tyres", "chrono", "logs", "sms", "controls", "perms", "system"];
+    var ORDER = ["display", "units", "dials", "centre", "car", "slots", "haldex", "ecu", "ecuinfo", "battery", "tyres", "chrono", "logs", "sms", "alerts", "controls", "perms", "system"];
     cats.sort(function (x, y) { return ORDER.indexOf(x.key) - ORDER.indexOf(y.key); });
     var cur = setCat && cats.filter(function (c) { return c.key === setCat; })[0];
     if (setCat && !cur) setCat = null;
@@ -3186,6 +3310,8 @@
       else openModal("Not on a Wi-Fi", "Connect this unit to the home Wi-Fi first. (Android only gives the name with Location allowed.)", "", "", null);
     };
     if ($("conn-log")) $("conn-log").onclick = showConnLog;
+    if ($("alert-history")) $("alert-history").onclick = showAlertHistory;
+    if ($("alert-test")) $("alert-test").onclick = function (e) { e.stopPropagation(); if (typeof B.alertTestChime === "function") B.alertTestChime(); };
     if ($("chrono-clearline")) $("chrono-clearline").onclick = function (e) { e.stopPropagation(); chronoCmd("clearLine"); renderSettings(); };
     if ($("pick-paint")) $("pick-paint").onclick = function (e) { e.stopPropagation(); pickPaint(); };
     if ($("media-src")) $("media-src").onclick = showMediaSources;
@@ -3388,6 +3514,7 @@
     ticks++;
     if (ticks % 10 === 5) fitPages($(current));
     renderCommon();
+    renderAlerts();
     renderLiveCars();
     promptCfg();
     if (current === "perf") renderPerf();
@@ -3497,6 +3624,7 @@
     var c = $("menu-car"); c.style.left = "300px"; c.style.top = "170px"; c.style.width = "210px";
     setTimeout(function () { document.body.setAttribute("data-carx", (c.getBoundingClientRect().left / window.innerWidth).toFixed(2)); }, 50);
   }, 50);
+  if (/[?&]alerthist/.test(location.search)) setTimeout(showAlertHistory, 300);   // screenshot of the alert history (#1508)
   applySide();
   buildEngine();
   $("eng-edit").onclick = function (e) { e.stopPropagation(); engEdit = !engEdit; buildEngine(); };
@@ -3708,6 +3836,7 @@
     var t = e.target && e.target.tagName;
     if (t === "INPUT" || t === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
     var k = e.key, handled = true, first = !kfocus;
+    if (alertKey(k)) { e.preventDefault(); return; }
     if (current === "menu" && ringMode() && !modalOpen() && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown" || k === "Enter")) {
       if (k === "Enter") ringItems[ringSel].row.click(); else ringTurn(k === "ArrowRight" || k === "ArrowDown" ? 1 : -1);
       e.preventDefault(); return;

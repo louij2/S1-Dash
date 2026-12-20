@@ -28,6 +28,10 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
     fun start() {
         running = true
         DataHub.holdLonger(KEYS, HOLD_MS)
+        // Read every 5 minutes and every 30 s: the 10 s hold blanked them between reads (#1508).
+        DataHub.holdLonger(listOf("dtcHaldex"), 6 * 60_000L)
+        DataHub.holdLonger(listOf("ohWakeThr", "ohSleepCalFps"), 70_000L)
+        BusRate.reset()
         showAddress()
         finder?.search()
         thread = Thread({ loop() }, "openhaldex").apply { start() }
@@ -184,6 +188,7 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
             DataHub.put("hxClutchCurrent", num(u, "clutchCurrent"))
         }
         DataHub.status["ohDiagTool"] = if (o.optBoolean("diagToolActive")) "1" else "0"
+        parseHealth(o)
         // Force-mode triggers (#1049); null while OpenHaldex has no chassis CAN, so they go stale.
         fun flag(k: String, onWhen: Boolean) {
             if (o.has(k) && !o.isNull(k)) DataHub.put(FLAG_KEYS.getValue(k), if (o.optBoolean(k) == onWhen) 1.0 else 0.0)
@@ -199,6 +204,51 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
         o.optJSONObject("driveMode")?.let { d -> if (!d.isNull("forcing")) DataHub.put("hxDriveForce", d.optDouble("forcing", -1.0)) }
     }
 
+    /**
+     * The Haldex's own health and OpenHaldex's view of both buses (#1508): limp mode, faults, the AWD lamp,
+     * its temperature, whether it hears the car and the Haldex, and how busy the car's bus is. Missing on
+     * older firmware, and null while the Haldex is silent: those keys simply go stale.
+     */
+    private fun parseHealth(o: JSONObject) {
+        fun bool(k: String, key: String) { if (o.has(k) && !o.isNull(k)) DataHub.put(key, if (o.optBoolean(k)) 1.0 else 0.0) }
+        bool("limpMode", "hxLimp")
+        bool("faultStored", "hxFaultStored")
+        bool("awdWarning", "hxAwdLamp")
+        bool("tempSensorFault", "hxTempSensorFault")
+        bool("chassisCAN", "hxChassisCan")
+        bool("haldexCAN", "hxHaldexCan")
+        bool("busFailure", "hxBusFail")
+        if (o.has("haldexTempC") && !o.isNull("haldexTempC")) DataHub.put("hxTemp", o.optDouble("haldexTempC", Double.NaN))
+        // The list the web page turns into its HALDEX WARNING banner; empty when the generation can't say.
+        o.optJSONArray("haldexWarnings")?.let { w ->
+            val list = (0 until w.length()).map { w.optString(it) }
+            DataHub.status["ohWarnings"] = list.joinToString(",")
+            if (o.optBoolean("healthSupported", true)) {
+                DataHub.put("hxWarnFault", if ("fault" in list) 1.0 else 0.0)
+                DataHub.put("hxWarnPlaus", if ("plausibility" in list) 1.0 else 0.0)
+            }
+        }
+        // Frames a second on the car's bus, the number OpenHaldex's CAN sleep compares with its wake threshold.
+        if (o.has("lpChassisFrameCount") && !o.isNull("lpChassisFrameCount")) {
+            val n = o.optLong("lpChassisFrameCount", -1L)
+            val now = System.currentTimeMillis()
+            BusRate.next(n, now)?.let { DataHub.put("hxBusFps", it) }
+        }
+    }
+
+    /** Turns OpenHaldex's running frame count into frames a second, across its resets and our gaps. */
+    internal object BusRate {
+        private var lastN = -1L
+        private var lastAt = 0L
+        @Synchronized fun next(n: Long, now: Long): Double? {
+            val dn = n - lastN; val dt = now - lastAt
+            val ok = lastN >= 0 && n >= 0 && dn >= 0 && dt in 500L..10_000L
+            if (lastN < 0 || dt >= 500L || dn < 0 || n < 0) { lastN = n; lastAt = now }
+            return if (ok) dn * 1000.0 / dt else null
+        }
+        @Synchronized fun reset() { lastN = -1L; lastAt = 0L }
+    }
+
     /** With Disable controller on, OpenHaldex ignores every mode request (its own button still works);
      *  in standalone mode it turns Stock into "keep the last mode". The UI explains a tap that didn't take. */
     private fun readSettings(o: JSONObject) {
@@ -207,6 +257,13 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
         DataHub.status["ohStandalone"] = if (o.optBoolean("isStandalone")) "1" else "0"
         // Off by default in the firmware; without it there's no Haldex voltage or temperature.
         DataHub.status["ohLiveDiag"] = if (o.optBoolean("liveDiagEnabled")) "1" else "0"
+        // CAN sleep (#1508): below the wake threshold, with nobody on its web page, OpenHaldex sleeps; Aggressive
+        // also puts its CAN chips in standby, which cuts the Haldex off from the car. Read every 30 s.
+        if (o.has("canSleepEnabled")) {
+            DataHub.status["ohSleep"] = if (o.optBoolean("canSleepEnabled")) (if (o.optBoolean("canSleepAggressive")) "aggressive" else "on") else "off"
+            if (o.has("lpWakeThresholdFps")) DataHub.put("ohWakeThr", o.optDouble("lpWakeThresholdFps", Double.NaN))
+            if (o.has("sleepCalAvgFps")) DataHub.put("ohSleepCalFps", o.optDouble("sleepCalAvgFps", Double.NaN))
+        }
         // Which triggers force a mode, to what, and which wins: the UI works out the mode in use (#1049).
         DataHub.status["ohForce"] = JSONObject()
             .put("tc", org.json.JSONArray().put(o.optBoolean("tcForceMode")).put(o.optInt("tcForceModeValue", -1)))
@@ -272,7 +329,9 @@ class OpenHaldexSource(private val ctx: Context, setting: String) {
         const val HOLD_MS = 10_000L
         val KEYS = listOf("hxMode", "hxLock", "hxLockTarget", "hxTempProt", "ohRpm", "ohBoost", "ohOil", "ohCoolant",
             "speed", "throttle", "hxVolts", "hxClutchTemp", "hxModuleTemp", "hxFinTemp", "hxClutchCurrent",
-            "hxTcOff", "hxAsrOff", "hxHazard", "hxExtBtn", "hxDriveForce", "dtcHaldex", "hxBrake", "hxHandbrake")
+            "hxTcOff", "hxAsrOff", "hxHazard", "hxExtBtn", "hxDriveForce", "dtcHaldex", "hxBrake", "hxHandbrake",
+            "hxLimp", "hxFaultStored", "hxAwdLamp", "hxTempSensorFault", "hxChassisCan", "hxHaldexCan", "hxBusFail", "hxTemp",
+            "hxWarnFault", "hxWarnPlaus", "hxBusFps")
         /** /api/dashboard flag -> hub key, each 1 when the override is on. */
         val FLAG_KEYS = mapOf("tcOn" to "hxTcOff", "asrOn" to "hxAsrOff", "hazardActive" to "hxHazard", "extButtonActive" to "hxExtBtn")
     }

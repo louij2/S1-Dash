@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         ReturnBubble.hide(this)
+        AlertOverlay.setInFront(this, true)
         DataHub.reconnectAfterUser()
         DataHub.screenShown()
         KeepAliveService.apply(this) // started while on screen; Android won't allow it from the background
@@ -74,6 +75,7 @@ class MainActivity : Activity() {
         if (DataHub.setting("stayConnected") != "1") DataHub.screenHidden(OWNER)
         // Out of sight (CarPlay or another app on top): offer the way back (#1060).
         if (!isFinishing && DataHub.setting("returnBubble") == "1") ReturnBubble.show(this)
+        AlertOverlay.setInFront(this, false)
         super.onStop()
     }
 
@@ -431,6 +433,12 @@ class MainActivity : Activity() {
         }
         /** Status changes with times, newest last (#1061). */
         @JavascriptInterface fun connLog(): String = ConnLog.text()
+        // #1508: alerts. The ones going on now come with the snapshot (status "alerts").
+        @JavascriptInterface fun alertHistory(): String = Alerts.historyJson()
+        @JavascriptInterface fun alertDismiss(n: Double) = Alerts.dismiss(n.toLong())
+        @JavascriptInterface fun alertShowAgain(n: Double) = Alerts.showAgain(n.toLong())
+        @JavascriptInterface fun alertClearHistory() = Alerts.clearHistory()
+        @JavascriptInterface fun alertTestChime() = Alerts.testChime()
         // Connections (#1472): this unit's radios, and the car's Wi-Fi repeater.
         @JavascriptInterface fun links(): String = Links.stateJson(this@MainActivity)
         @JavascriptInterface fun linkSet(which: String, on: Boolean) = Links.set(this@MainActivity, which, on)

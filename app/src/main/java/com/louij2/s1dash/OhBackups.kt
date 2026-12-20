@@ -39,6 +39,14 @@ object OhBackups {
     private val ctx: Context get() = DataHub.appContext
     private fun dir() = File(ctx.filesDir, "openhaldex").also { it.mkdirs() }
     private fun server() = DataHub.setting("backupServer").trim().trimEnd('/')
+    /** A server to keep copies on: the one typed in Settings, else the paired s1-logs server (#1508: backups never went up without the first). */
+    private fun hasServer() = server().isNotEmpty() || LogSync.configured(ctx)
+    /** [path] on that server. The paired one goes through LogSync, over the default network so Tailscale carries it. */
+    private fun call(method: String, path: String, body: String?): Pair<Int, String>? = when {
+        server().isNotEmpty() -> http(method, server() + path, body)
+        method == "POST" -> LogSync.post(ctx, path, (body ?: "").toByteArray(), "application/json")
+        else -> LogSync.get(ctx, path)
+    }
 
     fun files(): List<File> =
         dir().listFiles { f -> f.name.startsWith("openhaldex-") && f.name.endsWith(".json") }?.sortedByDescending { it.name } ?: emptyList()
@@ -126,7 +134,7 @@ object OhBackups {
             out.put(row(r.optString("name"), r.optString("exportedAt"), r.optString("fw"), r.optInt("generation", -1), "server"))
         }
         val sorted = (0 until out.length()).map { out.getJSONObject(it) }.sortedByDescending { it.optString("at") }
-        return JSONObject().put("server", server().isNotEmpty()).put("list", JSONArray(sorted)).toString()
+        return JSONObject().put("server", hasServer()).put("list", JSONArray(sorted)).toString()
     }
 
     private fun row(name: String, at: String, fw: String, gen: Int, where: String) =
@@ -136,15 +144,15 @@ object OhBackups {
     fun load(name: String): JSONObject? {
         if (!name.matches(Regex("openhaldex-[0-9TZ-]+(-[0-9a-f]{12})?\\.json"))) return null
         File(dir(), name).takeIf { it.exists() }?.let { return read(it) }
-        val body = http("GET", "${server()}/api/openhaldex/$name", null) ?: return null
+        val body = call("GET", "/api/openhaldex/$name", null) ?: return null
         return try { JSONObject(body.second).takeIf { OhConfig.valid(it) } } catch (_: Exception) { null }
     }
 
     /** Reads the server's list in the background, for the restore list. */
     fun refreshServer() {
-        if (server().isEmpty()) return
+        if (!hasServer()) return
         Thread({
-            http("GET", "${server()}/api/openhaldex", null)?.let { (code, body) ->
+            call("GET", "/api/openhaldex", null)?.let { (code, body) ->
                 if (code == 200) try { serverRows = JSONArray(body) } catch (_: Exception) {}
             }
         }, "oh-backup-list").start()
@@ -152,9 +160,9 @@ object OhBackups {
 
     /** With nothing on this device (a new install), the newest backup on the server is the one to compare with. */
     private fun fromServer(): JSONObject? {
-        if (triedServer || server().isEmpty()) return null
+        if (triedServer || !hasServer()) return null
         triedServer = true
-        val (code, body) = http("GET", "${server()}/api/openhaldex", null) ?: return null
+        val (code, body) = call("GET", "/api/openhaldex", null) ?: return null
         if (code != 200) return null
         val name = try { JSONArray(body).optJSONObject(0)?.optString("name") } catch (_: Exception) { null } ?: return null
         val b = load(name) ?: return null
@@ -165,13 +173,13 @@ object OhBackups {
 
     /** Sends backups the server doesn't have yet. Quietly tries again on the next settings read. */
     fun upload() {
-        if (server().isEmpty() || files().all { it.name in uploaded() } || !uploading.compareAndSet(false, true)) return
+        if (!hasServer() || files().all { it.name in uploaded() } || !uploading.compareAndSet(false, true)) return
         Thread({
             try {
                 val up = uploaded()
                 for (f in files().reversed()) {
                     if (f.name in up) continue
-                    val r = http("POST", "${server()}/api/openhaldex", f.readText()) ?: break
+                    val r = call("POST", "/api/openhaldex", f.readText()) ?: break
                     if (r.first == 200 || r.first == 201) markUploaded(f.name)
                     else if (r.first == 422) markUploaded(f.name) // the server won't ever take it; don't keep trying
                 }
