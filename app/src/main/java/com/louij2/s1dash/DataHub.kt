@@ -60,6 +60,9 @@ object DataHub {
         "returnBubble" to "1",        // floating "S1" button over other apps to come back
         "openAtBoot" to "1",          // open S1 Dash when the unit starts (the dash only, not the phone sending to it)
         "tailscaleAtBoot" to "1",     // and ask Tailscale to connect, so logs can upload
+        "alertChime" to "1",          // #1508: a quiet double beep when a critical alert comes up
+        "alertOverlay" to "1",        // and a red banner over CarPlay / other apps (needs display over other apps)
+        "alertExpertMin" to "0",      // remind after this many minutes in OpenHaldex Expert mode; 0 = never
         "adbHome" to "0",             // #1307: Wireless debugging back after a restart, home Wi-Fi only
         "adbHomeWifi" to "",          // home Wi-Fi names, one per line
         "stayConnected" to "1",       // keep OpenHaldex and the dongle going behind CarPlay (#1061)
@@ -120,7 +123,7 @@ object DataHub {
         "tpmsRear" to "220",
         "perfTyres" to "1",           // the four pressures beside the wheels of the Performance screen's car
         "tpmsSwap" to "none",         // sensors moved round: none | fr (front-rear) | lr (left-right) | x (crossed)
-        "backupServer" to "",         // where OpenHaldex config backups go too, e.g. an s1-logs server; blank = this device only
+        "backupServer" to "",         // where OpenHaldex config backups go too; blank = the paired s1-logs server (Logs), if any
         "demo" to "0",               // 0 off | 1 made-up readings | 2 replay a real log (#1301)
         "uiScale" to "100",           // percent of the largest size that fits the screen
     )
@@ -300,6 +303,7 @@ object DataHub {
 
     fun startSources() {
         ConnLog.start()
+        Alerts.start()
         AutoLogger.start()
         if (setting("demo") == "1") {
             status["g"] = "demo"
@@ -419,6 +423,8 @@ object DataHub {
         "putSp", "lambdaSp", "torqueReq", "fpDiSp", "fpMpiSp", "lpfpDuty", "cruise", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev",
         "hxMode", "hxLock", "hxLockTarget", "hxClutchTemp", "hxModuleTemp", "hxVolts", "hxTempProt",
         "gLat", "gLon",
+        // #1508: the Haldex's own health, OpenHaldex's bus rate against its sleep threshold, the fault counts.
+        "hxLimp", "hxFaultStored", "hxAwdLamp", "hxTemp", "hxHaldexCan", "hxBusFps", "ohWakeThr", "dtcHaldex", "dtcEcu",
         "bmVolts", "bmTemp", "bmSoc",
     ) + HslChannels.NEW_KEYS          // HSL only; blank over mode 22
 
