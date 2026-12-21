@@ -218,6 +218,7 @@ object LogSync {
             FaultScan.send(ctx)   // fault scans and clears (#1330), small, before the logs
             val items = pending(ctx)
             if (items.isEmpty()) { say(ctx, "all sent"); return Outcome.DONE }
+            StartUp.nudgeTailscale(ctx, "logs to send")   // the server is on the tailnet; a woken unit may not be (#1501)
             val p = prefs(ctx)
             val pairedAt = p.getLong(P_PAIRED_AT, 0)
             var sent = 0
