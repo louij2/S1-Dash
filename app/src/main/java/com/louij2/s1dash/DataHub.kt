@@ -426,6 +426,7 @@ object DataHub {
         // #1508: the Haldex's own health, OpenHaldex's bus rate against its sleep threshold, the fault counts.
         "hxLimp", "hxFaultStored", "hxAwdLamp", "hxTemp", "hxHaldexCan", "hxBusFps", "ohWakeThr", "dtcHaldex", "dtcEcu",
         "bmVolts", "bmTemp", "bmSoc",
+        "mapSlotNo",                  // the running map slot, 1-6, read over HSL (blank without the patch)
     ) + HslChannels.NEW_KEYS          // HSL only; blank over mode 22
 
     private fun logHeader() = "time_ms," + LOG_COLUMNS.joinToString(",") + "\n"

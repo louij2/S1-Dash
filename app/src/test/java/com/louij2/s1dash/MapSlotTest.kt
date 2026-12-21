@@ -69,4 +69,11 @@ class MapSlotTest {
         assertEquals(11, req.size - 8)
         assertTrue(MapSlot.tableTaken(byteArrayOf(0x7E, 0x00, 0x0B), req))
     }
+
+    @Test fun peakStartsAgainOnANewMap() {
+        assertTrue(MapSlot.newMap(1, 4))
+        assertFalse(MapSlot.newMap(4, 4))
+        assertFalse(MapSlot.newMap(null, 4))   // first read after start: keep what's there
+        assertFalse(MapSlot.newMap(4, null))   // a read that didn't give a slot
+    }
 }

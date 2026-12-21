@@ -328,6 +328,8 @@ class EcuPoller(
     }
 
     /** Reads whichever table is set: the map slot from either, and the log list's values when it's that one. */
+    private var lastSlot: Int? = null
+
     private fun readTable(t: UdsTransport): DoubleArray? {
         val r = send(t, MapSlot.read(), 800)
         val values = if (tableFull) HslChannels.decode(r) else null
@@ -345,9 +347,14 @@ class EcuPoller(
         slotAt = System.currentTimeMillis()
         if (DataHub.setting("mapSlot") == "1") {
             DataHub.status["mapSlot"] = "reading (HSL)"
-            DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw"), 4_000)
+            DataHub.holdLonger(listOf("mapSlotRaw", "mapMenuRaw", "mapSlotNo"), 4_000)
             DataHub.put("mapSlotRaw", v.first.toDouble())
             DataHub.put("mapMenuRaw", v.second.toDouble())
+            // The slot as the driver knows it (1-6), logged, and a new peak for each map.
+            val slot = MapSlot.slot(v.first, DataHub.setting("mapSlotBase").toIntOrNull() ?: 0)
+            slot?.let { DataHub.put("mapSlotNo", it.toDouble()) }
+            if (MapSlot.newMap(lastSlot, slot)) DataHub.boostPeak = 0.0
+            if (slot != null) lastSlot = slot
         }
         if (values != null) {
             DataHub.status["hsl"] = "ready: ${HslChannels.ALL.size} channels"

@@ -28,10 +28,10 @@
     "ambientTemp", "injDi", "injMpi", "airflow", "airmass", "wgFinal", "exhFlow", "intFlow", "combMode", "fuelFlowSp", "wgBase", "wgI", "wgPd",
     "putIInhibit", "dvPos", "valveLift", "wgSp",
     "ambientBar", "misfires", "turbo", "dtcEcu", "dtcHaldex", "bmCharging", "hxFinTemp",
-    "hxLimp", "hxFaultStored", "hxAwdLamp", "hxTemp", "hxHaldexCan", "hxBusFps", "ohWakeThr"];   // #1508
+    "hxLimp", "hxFaultStored", "hxAwdLamp", "hxTemp", "hxHaldexCan", "hxBusFps", "ohWakeThr", "mapSlotNo"];   // #1508; mapSlotNo: the running map slot, 1-6
   var RP_STEP = ["gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex", "combMode", "putIInhibit", "valveLift",
     "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw",
-    "hxLimp", "hxFaultStored", "hxAwdLamp", "hxHaldexCan"];
+    "hxLimp", "hxFaultStored", "hxAwdLamp", "hxHaldexCan", "mapSlotNo"];
   var RP_SIMOS = (function () {
     function same(v) { return v; }
     function hpa(v) { return v / 10; }
