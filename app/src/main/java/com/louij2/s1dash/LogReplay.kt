@@ -51,7 +51,7 @@ object LogReplay {
     /** Values that change in steps: never interpolated (a gear 3.5 or half a mode doesn't exist). */
     val STEP_KEYS = setOf("gear", "cruise", "hxMode", "hxTempProt", "clutchWarn", "misfires", "dtcEcu", "dtcHaldex",
         "combMode", "putIInhibit", "valveLift",
-        "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw",
+        "hxBrake", "hxHazard", "hxHandbrake", "hxTcOff", "hxExtBtn", "bmCharging", "mapSlotRaw", "mapMenuRaw", "mapSlotNo",
         "hxLimp", "hxFaultStored", "hxAwdLamp", "hxHaldexCan")
 
     /** Keys an S1 Dash log may carry besides [DataHub.LOG_COLUMNS] (older or newer versions). */
