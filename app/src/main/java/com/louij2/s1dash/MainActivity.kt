@@ -66,6 +66,7 @@ class MainActivity : Activity() {
         AlertOverlay.setInFront(this, true)
         DataHub.reconnectAfterUser()
         DataHub.screenShown()
+        StartUp.nudgeTailscale(this, "S1 Dash opened")
         KeepAliveService.apply(this) // started while on screen; Android won't allow it from the background
     }
 

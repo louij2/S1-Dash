@@ -25,6 +25,36 @@ object StartUp {
         return out
     }
 
+    /**
+     * A head unit often wakes from standby instead of booting, so the start-up request never comes (21 Dec: the
+     * Tbox had internet for two days but never joined the tailnet, and no log went up). So S1 Dash also asks
+     * when it comes to the front and before each upload, if no VPN is up, at most every [NUDGE_MS].
+     */
+    fun shouldNudge(todo: Set<String>, vpnUp: Boolean, now: Long, last: Long): Boolean =
+        "tailscale" in todo && !vpnUp && (last == 0L || now - last >= NUDGE_MS)
+
+    const val NUDGE_MS = 5 * 60_000L
+    @Volatile private var lastNudge = 0L
+
+    fun nudgeTailscale(ctx: Context, why: String) {
+        val p = ctx.getSharedPreferences("s1dash", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (!shouldNudge(plan { k -> p.getString(k, null) }, vpnUp(ctx), now, lastNudge)) return
+        lastNudge = now
+        try {
+            ctx.packageManager.getPackageInfo(TAILSCALE, 0)
+            ctx.sendBroadcast(Intent(CONNECT).setClassName(TAILSCALE, "$TAILSCALE.IPNReceiver"))
+            ConnLog.add("Tailscale off ($why): asked it to connect")
+        } catch (e: Exception) { ConnLog.add("Tailscale off ($why): not asked (${e.javaClass.simpleName})") }
+    }
+
+    /** Any VPN up (Tailscale is one). */
+    @Suppress("DEPRECATION")
+    private fun vpnUp(ctx: Context): Boolean = try {
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true }
+    } catch (_: Exception) { false }
+
     fun onBoot(ctx: Context) {
         val p = ctx.getSharedPreferences("s1dash", Context.MODE_PRIVATE)
         val todo = plan { k -> p.getString(k, null) }
