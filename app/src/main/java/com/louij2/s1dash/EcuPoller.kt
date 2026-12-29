@@ -510,7 +510,8 @@ class EcuPoller(
             while (i + 3 < r.size) {
                 val code = ((r[i].toInt() and 0xFF) shl 16) or ((r[i + 1].toInt() and 0xFF) shl 8) or (r[i + 2].toInt() and 0xFF)
                 val st = r[i + 3].toInt() and 0xFF
-                arr.put(JSONObject().put("code", formatDtc(code)).put("raw", String.format("%06X", code))
+                val raw = String.format("%06X", code)
+                arr.put(JSONObject().put("code", VagDtc.code("01", raw)).put("raw", raw)
                     .put("status", st).put("active", st and 0x01 != 0).put("confirmed", st and 0x08 != 0))
                 i += 4
             }
@@ -534,7 +535,7 @@ class EcuPoller(
         /** Worked out from polled values each cycle, so they stay as current as the fast list. */
         private val DERIVED = listOf("boost", "ambientBar", "knockAvg", "lambda", "boostDev", "lambdaDev", "fpDiDev", "fpMpiDev", "clutchSlip", "clutchLoad", "clutchWarn")
 
-        /** UDS 3-byte DTC -> "P3019" + failure-type byte, as VCDS shows it. */
+        /** A 3-byte DTC in the SAE layout -> "P3019" + failure-type byte. VW modules often don't use it: see [VagDtc]. */
         fun formatDtc(code: Int): String {
             val hi = (code shr 16) and 0xFF
             val letter = "PCBU"[(hi shr 6) and 3]

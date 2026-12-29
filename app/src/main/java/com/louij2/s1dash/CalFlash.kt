@@ -107,7 +107,7 @@ object CalFlash {
         val o = JSONObject(json)
         if (o.optString("state") != "done") null else {
             val a = o.getJSONArray("dtcs")
-            (0 until a.length()).map { a.getJSONObject(it).getString("code") }.toSet()
+            (0 until a.length()).map { VagDtc.label("01", a.getJSONObject(it).getString("raw")) }.toSet()
         }
     } catch (_: Exception) { null }
 

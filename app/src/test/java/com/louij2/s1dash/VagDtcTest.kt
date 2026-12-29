@@ -23,6 +23,28 @@ class VagDtcTest {
         assertEquals(2457, u.num); assertEquals("", u.sae); assertEquals("2457", u.line)
     }
 
+    @Test fun decodesEngineNumbersWithTheEcusOwnTable() {
+        assertEquals(928, EngineDtc.size)
+        val misfires = mapOf("003B21" to "P0300", "003B15" to "P0301", "003B18" to "P0302", "003B1B" to "P0303", "003B1E" to "P0304")
+        misfires.forEach { (raw, sae) ->
+            val i = VagDtc.describe("01", raw)
+            assertEquals("$sae-00", i.sae); assertTrue(i.text.contains("Misfire"))
+        }
+        assertEquals("15125 · P0301-00 · Cylinder 1 Misfire Detected", VagDtc.describe("01", "003B15").line)
+        // every engine code VCDS showed on the car agrees with the ECU's table
+        mapOf(15072 to "P1570", 17187 to "P0568", 19868 to "U0155", 19870 to "U0146", 19874 to "U0415", 21297 to "U0415",
+            21302 to "U0415", 21388 to "P3019", 21630 to "U0164").forEach { (n, sae) -> assertEquals(sae, EngineDtc.sae(n)) }
+        assertEquals("", VagDtc.describe("03", "003B15").sae)      // engine only: the same number means something else elsewhere
+        assertEquals("17391", VagDtc.code("01", "0043EF"))         // the ECU has no SAE code for it: just the number
+    }
+
+    @Test fun correctsTheStoredCode() {
+        val d = VagDtc.enrich("01", JSONArray().put(JSONObject().put("raw", "003B15").put("code", "P003B-15"))).getJSONObject(0)
+        assertEquals("P0301-00", d.getString("code"))
+        assertEquals("48", VagDtc.enrich("08", JSONArray().put(JSONObject().put("raw", "000030").put("code", "P0000-30"))).getJSONObject(0).getString("code"))
+        assertEquals("P0301-00 (15125)", VagDtc.label("01", "003B15"))
+    }
+
     @Test fun exportsTextAndCsv() {
         val dtcs = JSONArray().put(JSONObject().put("raw", "004D9C").put("status", 0x2E).put("active", false).put("confirmed", true))
         val r = JSONObject().put("state", "faults").put("at", 1765665000000L).put("dtcs", dtcs).put("msg", "")
