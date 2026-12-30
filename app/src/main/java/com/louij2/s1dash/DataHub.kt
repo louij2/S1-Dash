@@ -110,7 +110,8 @@ object DataHub {
         "carRoof" to "body",          // contrast roof colour, or "body"
         "carPicture" to "photo",      // start-up and Car menu: "photo" (built-in, in your paint), "own" photo, or "drawn"
         "carPhotoLights" to "[]",     // your photo: light spots as [[x%, y%], ...] for brake lights and hazards
-        "startupAnim" to "1",         // your car at start-up, then the needle sweep
+        "carPhotoLamp" to "",         // your photo: the headlight as [x%, y%], where the new start-up begins
+        "startupAnim" to "1",         // start-up: "1" new (logo, headlight, the car turns into the Car page), "classic" the S1 badge, "0" off
         "needleSweep" to "1",
         "chronoGps" to "1",           // Chrono: this device's GPS for laps and timers
         "gSource" to "auto",          // g-force: auto (this device, else a phone) | device | phone
