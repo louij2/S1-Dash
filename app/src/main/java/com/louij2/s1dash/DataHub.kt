@@ -112,6 +112,7 @@ object DataHub {
         "carPhotoLights" to "[]",     // your photo: light spots as [[x%, y%], ...] for brake lights and hazards
         "carPhotoLamp" to "",         // your photo: the headlight as [x%, y%], where the new start-up begins
         "startupAnim" to "1",         // start-up: "1" new (logo, headlight, the car turns into the Car page), "classic" the S1 badge, "0" off
+        "openScreen" to "perf",       // where the start-up ends: "perf", "last" (the screen you left) or "menu" (the Car page)
         "needleSweep" to "1",
         "chronoGps" to "1",           // Chrono: this device's GPS for laps and timers
         "gSource" to "auto",          // g-force: auto (this device, else a phone) | device | phone
