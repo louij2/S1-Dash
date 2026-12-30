@@ -176,7 +176,7 @@
       return JSON.stringify({ active: act, total: demoAlerts.length });
     }
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", openAtBoot: "1", tailscaleAtBoot: "1", alertChime: "1", alertOverlay: "1", alertExpertMin: "0", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", openAtBoot: "1", tailscaleAtBoot: "1", alertChime: "1", alertOverlay: "1", alertExpertMin: "0", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", carPhotoLamp: "", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -334,7 +334,14 @@
         if (m) return decodeURIComponent(m[1]);
         try { return localStorage.getItem("s1carphoto") || ""; } catch (e) { return ""; }
       },
-      carPhotoPick: function () {
+      introLogo: function () {
+        var m = /[?&]logo=([^&]+)/.exec(location.search);
+        if (m) return decodeURIComponent(m[1]);
+        try { return localStorage.getItem("s1logo") || ""; } catch (e) { return ""; }
+      },
+      introLogoPick: function () { this.carPhotoPick("s1logo"); },
+      introLogoClear: function () { try { localStorage.removeItem("s1logo"); } catch (e) {} },
+      carPhotoPick: function (key) {
         var inp = document.createElement("input");
         inp.type = "file"; inp.accept = "image/*";
         inp.onchange = function () {
@@ -345,8 +352,9 @@
               var k = Math.min(1, 1600 / img.width), cv = document.createElement("canvas");
               cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
               cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
-              try { localStorage.setItem("s1carphoto", cv.toDataURL("image/png")); } catch (e) {}
-              if (window.carPhotoChanged) window.carPhotoChanged("");
+              try { localStorage.setItem(key || "s1carphoto", cv.toDataURL("image/png")); } catch (e) {}
+              var changed = key ? window.introLogoChanged : window.carPhotoChanged;
+              if (changed) changed("");
             };
             img.src = fr.result;
           };
@@ -2038,7 +2046,7 @@
   window.carPhotoChanged = function (err) {
     if (err) { openModal("Your car photo", err, "", null, null); return; }
     try { carPhotoUrl = B.carPhoto() || ""; } catch (e) { carPhotoUrl = ""; }
-    B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]";
+    B.setSetting("carPhotoLights", "[]"); settings.carPhotoLights = "[]"; B.setSetting("carPhotoLamp", ""); settings.carPhotoLamp = "";
     if (carPhotoUrl) { B.setSetting("carPicture", "own"); settings.carPicture = "own"; }
     buildCars(); renderSettings();
     if (carPhotoUrl) markLights();
@@ -2062,6 +2070,27 @@
     };
     draw();
   }
+  /** Tap the headlight on your photo: the start-up begins there. Tap it again to take it off. */
+  function lampSpot() { try { var a = JSON.parse(settings.carPhotoLamp || "null"); return a && a.length === 2 ? a : null; } catch (e) { return null; } }
+  function markLamp() {
+    var spot = lampSpot();
+    function draw() { $("ml-spots").innerHTML = spot ? '<span class="spot" style="left:' + spot[0] + "%;top:" + spot[1] + '%"></span>' : ""; }
+    openModal("Mark the headlight", "Tap the headlight nearest to you. The start-up begins there and lights it.",
+      '<div class="marklights" id="ml"><img alt="" src="' + carPhotoUrl.replace(/"/g, "%22") + '"><div id="ml-spots"></div></div>', "Save",
+      function () { var v = spot ? JSON.stringify(spot) : ""; B.setSetting("carPhotoLamp", v); settings.carPhotoLamp = v; });
+    $("ml").onclick = function (e) {
+      var r = this.querySelector("img").getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 100, y = (e.clientY - r.top) / r.height * 100;
+      if (x < 0 || x > 100 || y < 0 || y > 100) return;
+      spot = spot && Math.abs(spot[0] - x) < 4 && Math.abs(spot[1] - y) < 6 ? null : [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+      draw();
+    };
+    draw();
+  }
+  window.introLogoChanged = function (err) {
+    if (err) { openModal("Your start-up logo", err, "", null, null); return; }
+    renderSettings();
+  };
+  function introLogo() { try { return B.introLogo ? B.introLogo() || "" : ""; } catch (e) { return ""; } }
   function badgeSvg(sheen) {
     return '<svg viewBox="-12 -3 112 42" width="112" height="42">' + s1Badge(0, 0, 1) +
       (sheen ? '<g transform="skewX(-17)" clip-path="url(#s1clip)"><rect class="bsheen" x="-30" y="0" width="14" height="34" fill="url(#s1sheen)"/></g>' +
@@ -2098,7 +2127,7 @@
     carplay: '<rect x="3" y="5" width="18" height="13" rx="2"/><path d="M10 9.5v5l4-2.5z"/>',
     update: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>'
   };
-  var ringSel = 0, ringItems = [], ringSig = "";
+  var ringSel = 0, ringItems = [], ringSig = "", ringGeo = null;
   function ringRows() { return Array.prototype.slice.call(document.querySelectorAll("#menu .mgrid .row")).filter(function (e) { return e.style.display !== "none"; }); }
   function ringSigOf(rows) { return rows.map(function (e) { return e.id || e.getAttribute("data-go"); }).join(","); }
   function ringMode() { return settings.menuStyle === "ring"; }
@@ -2168,6 +2197,7 @@
     var selA = 0;
     ringItems.forEach(function (it, i) {
       var a = angleOf(i), x = cx + rx * Math.cos(a), y = cy + ry * Math.sin(a);
+      it.a = a;
       it.el.style.left = (x - 66).toFixed(0) + "px"; it.el.style.top = (y - 34).toFixed(0) + "px";
       it.el.className = "ritem" + (i === ringSel ? " sel" : "") + (it.key === "update" ? " upd" : "");
       var v = it.row.querySelector(".val"), sq = it.key === "tyres" ? tyreSquare(false) : "";
@@ -2175,6 +2205,7 @@
       else it.el.lastChild.textContent = it.key === "update" ? $("m-update-t").textContent.replace(/^Update /, "") : v ? v.textContent : "";
       if (i === ringSel) selA = a;
     });
+    ringGeo = { rx: rx, ry: ry };
     function pt(a) { return (cx + rx * Math.cos(a)).toFixed(1) + " " + (cy + ry * Math.sin(a)).toFixed(1); }
     // The track, and a red pointer at the selected item like the MMI knob's.
     svg.innerHTML = '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" class="tr"/>' +
@@ -2214,19 +2245,67 @@
         '<rect class="ind" x="17" y="83" width="5" height="3" fill="transparent"/><rect class="ind" x="48" y="83" width="5" height="3" fill="transparent"/>');
     }
   }
-  // Start-up: the S1 badge on its own, a light sweep across it, then the needles sweep, like the cluster at ignition.
-  // (Your car lives on the Car page, where its picture can be changed.)
-  var sweepAt = 0, SWEEP_MS = 1900;
-  function startup() {
-    var demoShot = /[?&]still/.test(location.search);
-    if (settings.startupAnim === "1" && !demoShot) {
-      $("intro-badge").innerHTML = badgeSvg(true);
-      $("intro").hidden = false;
-      var done = false;
-      function end() { if (done) return; done = true; $("intro").hidden = true; if (settings.needleSweep === "1") sweepAt = Date.now(); }
-      setTimeout(end, 2300);
-      $("intro").onclick = end;
-    } else if (settings.needleSweep === "1" && !demoShot) sweepAt = Date.now();
+  // Start-up. "1" (New, boot.js): your logo, the headlight, then the car turns into the Car page and the options swing in round it.
+  // "classic": the S1 badge on its own, a light sweep across it. "0": straight in. Then the needles sweep, like the cluster at ignition.
+  var sweepAt = 0, SWEEP_MS = 1900, skipBoot = null, leaveMenu = 0;
+  function sweep() { if (settings.needleSweep === "1") sweepAt = Date.now(); }
+  /** first: the screen to end up on. The new start-up shows the Car page, and goes on to that screen if nothing is touched. */
+  function startup(first) {
+    if (/[?&]still/.test(location.search) || settings.startupAnim === "0") { if (!/[?&]still/.test(location.search)) sweep(); return; }
+    var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (settings.startupAnim === "classic" || calm || !window.S1Boot || picMode() === "drawn") { classicStart(); return; }
+    var own = picMode() === "own", logo = introLogo(), fz = /[?&]boot=([\d.]+)/.exec(location.search);
+    go("menu", true); buildRing();
+    try { localStorage.setItem("s1screen", first); } catch (e) {}   // the Car page is only passing through
+    skipBoot = window.S1Boot({
+      el: $("intro"), W: W, H: H, own: own, spot: own ? lampSpot() : null, freeze: fz ? parseFloat(fz[1]) : null,
+      logo: logo ? '<div class="own" style="-webkit-mask-image:url(&quot;' + logo + '&quot;);mask-image:url(&quot;' + logo + '&quot;)"><img alt="" src="' + logo + '"></div>' : badgeSvg(false),
+      photo: function (cb) { if (own) cb(carPhotoUrl); else photoInPaint(cb); },
+      target: function () {
+        var c = $("menu-car"), p = $("menu-carpic");
+        return { x: c.offsetLeft + p.offsetLeft, y: c.offsetTop + p.offsetTop, w: p.offsetWidth };
+      },
+      options: swingOptions,
+      done: function (skipped) { bootEnd(first, skipped); },
+      fail: function () { skipBoot = null; go(first, true); classicStart(); }
+    });
+    $("intro").onclick = function () { if (skipBoot) skipBoot(); };
+  }
+  function classicStart() {
+    $("intro").innerHTML = '<div class="mark" id="intro-badge">' + badgeSvg(true) + "</div>";
+    $("intro").className = ""; $("intro").hidden = false;
+    var done = false;
+    function end() { if (done) return; done = true; $("intro").hidden = true; sweep(); }
+    setTimeout(end, 2300);
+    $("intro").onclick = end;
+  }
+  function bootEnd(first, skipped) {
+    skipBoot = null;
+    if (first === "menu") return;
+    if (skipped) { go(first, true); sweep(); return; }   // in a hurry: straight to the screen you left
+    // Left alone, it goes on to the screen you left; any touch or key keeps the Car page.
+    leaveMenu = setTimeout(function () { leaveMenu = 0; if (current === "menu" && !modalOpen()) { go(first, true); sweep(); } }, 5000);
+    ["pointerdown", "keydown"].forEach(function (n) { document.addEventListener(n, stayOnMenu, true); });
+  }
+  function stayOnMenu() {
+    clearTimeout(leaveMenu); leaveMenu = 0;
+    ["pointerdown", "keydown"].forEach(function (n) { document.removeEventListener(n, stayOnMenu, true); });
+  }
+  /** The Car page's options on their way in: k 0 = not there yet, 1 = home. The ring's swing round it, Classic's tiles slide in. */
+  function swingOptions(k) {
+    var menu = $("menu"), home = k >= 1, els = ringMode() ? ringItems.map(function (it) { return it.el; }) : ringRows(), n = els.length || 1;
+    $("menu-carpic").style.visibility = home ? "" : "hidden";
+    menu.style.setProperty("--in", home ? "" : k.toFixed(3));
+    menu.classList.toggle("landing", !home);
+    els.forEach(function (e, i) {
+      if (home) { e.style.transform = e.style.opacity = ""; return; }
+      var p = Math.max(0, Math.min(1, (k - i / n * 0.35) / 0.65)), q = 1 - Math.pow(1 - p, 3), left = 1 - q;
+      if (ringMode() && ringGeo) {
+        var a = ringItems[i].a, b = a - 2.1 * left, r = 1 - 0.25 * left;
+        e.style.transform = "translate(" + (ringGeo.rx * (Math.cos(b) * r - Math.cos(a))).toFixed(1) + "px," + (ringGeo.ry * (Math.sin(b) * r - Math.sin(a))).toFixed(1) + "px) scale(" + (0.55 + 0.45 * q).toFixed(3) + ")";
+      } else e.style.transform = "translateX(" + (-40 * left).toFixed(1) + "px)";
+      e.style.opacity = Math.min(1, p * 1.6).toFixed(3);
+    });
   }
   /** During the sweep the needles aim at the top of the scale, then back to the stop, then the readings. */
   function sweepTargets() {
@@ -3117,10 +3196,12 @@
     cat("car", "Your car", picMode() === "own" ? "your photo" : pick(PAINTS, settings.carPaint)[1],
       wide(unitRow("menuStyle", "Car page", [["tiles", "Classic"], ["ring", "Ring round the car"]])) +
       wide(unitRow("carPicture", "Picture", [["photo", "S1 photo"], ["own", "Your photo"], ["drawn", "Drawing"]])) +
-      (picMode() === "own" ? wide('<div class="row">Your photo<span class="val"></span><span class="btn" id="photo-pick">Change…</span><span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-clear">Remove</span></div>') :
+      (picMode() === "own" ? wide('<div class="row">Your photo<span class="val"></span><span class="btn" id="photo-pick">Change…</span><span class="btn" id="photo-lights">Lights…</span><span class="btn" id="photo-lamp">Headlight…</span><span class="btn" id="photo-clear">Remove</span></div>') :
         wide('<div class="row">Paint<span class="val">' + pick(PAINTS, settings.carPaint)[1] + '</span><span class="btn" id="pick-paint">Choose…</span></div>')) +
       (picMode() === "drawn" ? wide(unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; }))) : "") +
-      toggle("startupAnim", "Start-up animation") + toggle("needleSweep", "Needle sweep at start") +
+      wide(unitRow("startupAnim", "Start-up", [["1", "New"], ["classic", "Classic"], ["0", "Off"]])) +
+      (settings.startupAnim === "1" ? '<div class="row">Start-up logo<span class="val">' + (introLogo() ? "yours" : "S1 badge") + '</span><span class="btn" id="logo-pick">Choose…</span>' + (introLogo() ? '<span class="btn" id="logo-clear">Remove</span>' : "") + "</div>" : "") +
+      toggle("needleSweep", "Needle sweep at start") +
       wide('<div class="row">Clutch estimate: learned gears<span class="val">' + (gears.length ? gears.join(" ") : "none yet, cruise in each gear") + '</span><span class="btn" id="clutch-reset">Reset</span></div>'));
 
     var bkHtml = "", bkAlert = false;
@@ -3361,6 +3442,9 @@
     for (i = 0; i < steps.length; i++) steps[i].onclick = function (e) { e.stopPropagation(); stepBoost(parseFloat(this.getAttribute("data-step"))); };
     opt("pick-dev").onclick = function (e) { e.stopPropagation(); pickDevice(); };
     if ($("photo-pick")) $("photo-pick").onclick = function (e) { e.stopPropagation(); pickPhoto(); };
+    if ($("photo-lamp")) $("photo-lamp").onclick = function (e) { e.stopPropagation(); markLamp(); };
+    if ($("logo-pick")) $("logo-pick").onclick = function (e) { e.stopPropagation(); if (B.introLogoPick) B.introLogoPick(); };
+    if ($("logo-clear")) $("logo-clear").onclick = function (e) { e.stopPropagation(); B.introLogoClear(); renderSettings(); };
     if ($("photo-lights")) $("photo-lights").onclick = function (e) { e.stopPropagation(); markLights(); };
     if ($("photo-clear")) $("photo-clear").onclick = function (e) {
       e.stopPropagation();
@@ -3595,7 +3679,6 @@
   buildModes();
   buildCars();
   buildLinks();
-  startup();
   (function () {
     var st = document.querySelectorAll(".hdr .status");
     for (var i = 0; i < st.length; i++) {
@@ -3836,6 +3919,7 @@
     var t = e.target && e.target.tagName;
     if (t === "INPUT" || t === "TEXTAREA") { if (e.key === "Escape") e.target.blur(); return; }
     var k = e.key, handled = true, first = !kfocus;
+    if (skipBoot) { skipBoot(); e.preventDefault(); return; }   // any key skips the start-up
     if (alertKey(k)) { e.preventDefault(); return; }
     if (current === "menu" && ringMode() && !modalOpen() && (k === "ArrowLeft" || k === "ArrowRight" || k === "ArrowUp" || k === "ArrowDown" || k === "Enter")) {
       if (k === "Enter") ringItems[ringSel].row.click(); else ringTurn(k === "ArrowRight" || k === "ArrowDown" ? 1 : -1);
@@ -3862,6 +3946,7 @@
 
   go(first, true);
   tick();
+  startup(first);
   setTimeout(promptPerms, 2500);
   setInterval(tick, 100);
   requestAnimationFrame(animate);

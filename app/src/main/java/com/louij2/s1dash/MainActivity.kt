@@ -140,6 +140,12 @@ class MainActivity : Activity() {
         if (requestCode == PICK_REPLAY && resultCode == RESULT_OK && uri != null) {
             Thread({ replayChanged(Replay.fromUri(this, uri)) }, "s1-replay-file").start()
         }
+        if (requestCode == PICK_LOGO && resultCode == RESULT_OK && uri != null) {
+            Thread({
+                val err = CarPhoto.store(this, uri, CarPhoto.LOGO)
+                runOnUiThread { web.evaluateJavascript("window.introLogoChanged && window.introLogoChanged(" + JSONObject.quote(err ?: "") + ")", null) }
+            }, "intro-logo").start()
+        }
         if (requestCode == PICK_PHOTO && resultCode == RESULT_OK && uri != null) {
             Thread({
                 val err = CarPhoto.store(this, uri)
@@ -459,6 +465,14 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun carPhotoClear() = CarPhoto.clear(this@MainActivity)
 
+        /** The picture shown first at start-up: yours, or "" for the S1 badge. */
+        @JavascriptInterface fun introLogo(): String = CarPhoto.dataUrl(this@MainActivity, CarPhoto.LOGO)
+        @Suppress("DEPRECATION")
+        @JavascriptInterface fun introLogoPick() = runOnUiThread {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), PICK_LOGO)
+        }
+        @JavascriptInterface fun introLogoClear() = CarPhoto.clear(this@MainActivity, CarPhoto.LOGO)
+
         @JavascriptInterface fun calState(): String = CalFlash.json()
         @Suppress("DEPRECATION")
         @JavascriptInterface fun calPick(slot: Int) = runOnUiThread {
@@ -507,6 +521,7 @@ class MainActivity : Activity() {
 
 private const val PICK_SLOT = 100
 private const val PICK_PHOTO = 90
+private const val PICK_LOGO = 89
 private const val PICK_SIMOS = 91
 private const val PICK_LOGDIR = 92
 private const val PICK_REPLAY = 93

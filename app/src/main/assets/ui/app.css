@@ -342,6 +342,23 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #intro .mark { opacity: 0; animation: s1badge .7s cubic-bezier(.2,.7,.2,1) .15s forwards; }
 #intro .mark svg { height: 120px; width: 320px; display: block; }
 #intro .bsheen { animation: s1bsheen .9s ease-in-out .7s both; }
+/* The new start-up (boot.js moves everything; only transform and opacity change, so it stays smooth on a slow head unit) */
+#intro.boot { display: block; background: none; animation: none; overflow: hidden; }
+#intro.boot[hidden] { display: none; }
+#intro.boot .bk { position: absolute; inset: 0; background: #000; }
+#intro.boot canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; }
+#intro.boot .mark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; animation: none; will-change: transform, opacity; }
+#intro.boot .mark svg { height: 120px; width: 320px; }
+#intro.boot .own { position: relative; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; }
+#intro.boot .own img { display: block; max-width: 420px; max-height: 190px; }
+#intro.boot .own::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 42%, rgba(255,255,255,.75) 50%, transparent 58%) no-repeat; background-size: 300% 100%; background-position: var(--sx, 130%) 0; }
+#intro.boot .halo, #intro.boot .streak { position: absolute; left: -100px; top: -100px; width: 200px; height: 200px; opacity: 0; pointer-events: none; will-change: transform, opacity; }
+#intro.boot .halo.r { background: radial-gradient(circle, rgba(255,40,50,.55), rgba(255,20,35,.16) 32%, transparent 66%); }
+#intro.boot .halo.w { background: radial-gradient(circle, rgba(225,236,255,.42), rgba(190,215,255,.2) 26%, transparent 64%); }
+#intro.boot .streak { left: -300px; top: -3px; width: 600px; height: 6px; background: radial-gradient(ellipse at center, rgba(225,238,255,.9), rgba(160,195,255,.25) 45%, transparent 70%); }
+#menu.landing .ritem, #menu.landing .mgrid .row { will-change: transform, opacity; }
+#menu.landing .ritem .lab, #menu.landing .ritem .rv { opacity: calc(var(--in, 1) * 2.2 - 1.2); }   /* the names come last, once the icons are apart */
+#menu.landing .ring-cap, #menu.landing .track, #menu.landing .hdr, #menu.landing .sk, #menu.landing .chips { opacity: var(--in, 1); }
 @keyframes s1badge { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
 @keyframes s1bsheen { from { transform: translateX(0); } to { transform: translateX(120px); } }
 @keyframes s1in { from { transform: translateX(14%); opacity: 0; } to { transform: none; opacity: 1; } }
