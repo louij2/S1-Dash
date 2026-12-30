@@ -11,7 +11,8 @@ import java.util.Locale
  * VCDS prints in decimal ("19868 - No Communication with Instrument Cluster / U0155 00"). Some modules use
  * the SAE layout (0xC15500 = U0155-00) but many don't: the engine's 0x004D9C is 19868 = U0155, not "P004D-9C",
  * and power steering's 0x105E00 is U1122, not P105E. So S1 Dash shows the number like VCDS, with the SAE code
- * and text from this table (seeded from VCDS scans of an S1), and the plain SAE reading only as a fallback.
+ * and text from this table (seeded from VCDS scans of an S1). Engine numbers not in it are looked up in the
+ * ECU's own table ([EngineDtc], #1699), so a misfire reads P0301. The plain SAE reading is only a fallback.
  */
 object VagDtc {
     class Info(val num: Int, val sae: String, val text: String) {
@@ -90,19 +91,26 @@ object VagDtc {
     fun describe(addr: String, raw: String): Info {
         val n = raw.toIntOrNull(16) ?: return Info(0, raw, "")
         table["$addr:$n"]?.let { return Info(n, it.first, it.second) }
+        if (addr == "01") EngineDtc.sae(n)?.let { return Info(n, "$it-00", EngineDtc.text(it)) }
         // Not in the table: the SAE reading is right when the first byte is used (U/B/C codes), not when it's 0.
         val sae = if ((n shr 16) != 0) EcuPoller.formatDtc(n) else ""
         return Info(n, sae, "")
     }
 
-    /** Adds num / sae / text / line to each DTC of a module's result (kept as the stored JSON otherwise). */
+    /** The code on its own: "P0301-00", or the plain VW number when no SAE code is known. Never a made-up P-code. */
+    fun code(addr: String, raw: String): String = describe(addr, raw).let { it.sae.ifEmpty { it.num.toString() } }
+
+    /** Code and number, "P0301-00 (15125)": several numbers can share a code, so comparing scans needs both. */
+    fun label(addr: String, raw: String): String = describe(addr, raw).let { if (it.sae.isEmpty()) it.num.toString() else "${it.sae} (${it.num})" }
+
+    /** Adds num / sae / text / line to each DTC of a module's result, and corrects its code (scans are stored with the plain SAE reading). */
     fun enrich(addr: String, dtcs: JSONArray?): JSONArray {
         val out = JSONArray()
         if (dtcs == null) return out
         for (i in 0 until dtcs.length()) {
             val d = JSONObject(dtcs.optJSONObject(i)?.toString() ?: continue)
             val info = describe(addr, d.optString("raw"))
-            out.put(d.put("num", info.num).put("sae", info.sae).put("text", info.text).put("line", info.line))
+            out.put(d.put("code", info.sae.ifEmpty { info.num.toString() }).put("num", info.num).put("sae", info.sae).put("text", info.text).put("line", info.line))
         }
         return out
     }

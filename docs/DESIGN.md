@@ -36,7 +36,7 @@ takes to fit. Settings can shrink it to 90, 80 or 70 %.
 | Engine live data | Simos18 ECU, UDS `0x22` on `0x7E0` / `0x7E8` | Identifiers and scaling from SimosTools' mode-22 list, in `EcuPids.kt` |
 | Boost | Derived | (MAP `0x39C0` − ambient pressure `0x13CA`) / 100, in bar |
 | Clutch slip, estimated clutch heat | Derived, see below | Engine rpm `0xF40C`, speed `0x2033`, gear `0x210F`, torque `0x437C` |
-| Engine fault codes | UDS `0x19` / `0x14` | Count via `19 01 08` (single frame); full list via `19 02 0D` needs a multi-frame-capable adapter |
+| Engine fault codes | UDS `0x19` / `0x14` | Count via `19 01 08` (single frame); full list via `19 02 0D` needs a multi-frame-capable adapter. The ECU sends VW's own numbers; `EngineDtc.kt` has its table to SAE codes (0x3B15 = P0301) |
 
 ### Dongles
 
