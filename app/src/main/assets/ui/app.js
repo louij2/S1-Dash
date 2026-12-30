@@ -176,7 +176,7 @@
       return JSON.stringify({ active: act, total: demoAlerts.length });
     }
     var settings = { theme: "s1", ohEnabled: "1", ohHost: "auto", ecuAdapter: "bridge", ecuMac: "",
-      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", openAtBoot: "1", tailscaleAtBoot: "1", alertChime: "1", alertOverlay: "1", alertExpertMin: "0", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", carPhotoLamp: "", startupAnim: "1", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
+      bridgeName: "BLE_TO_ISOTP20", bridgePassword: "", autoLog: "pedal", carplayPkg: "", carplayName: "", returnBubble: "1", openAtBoot: "1", tailscaleAtBoot: "1", alertChime: "1", alertOverlay: "1", alertExpertMin: "0", stayConnected: "1", permPrompted: "", mediaKeysFlip: "0", needleFeel: "smooth", chronoGps: "1", gSource: "auto", gpsSource: "auto", linkRole: "dash", carPaint: "sepang", carRoof: "body", carPicture: "photo", carPhotoLights: "[]", carPhotoLamp: "", startupAnim: "1", openScreen: "perf", needleSweep: "1", bm6Enabled: "1", bm6Mac: "", bm6Type: "", trackCar: "0", smsEnabled: "0", faultMods: "", smsNumbers: "", parkWebhook: "", updateCheck: "1", updateAuto: "1", engPages: "", mapSlot: "1", hslLog: "1", mapSlotBase: "0", mapSlotNames: "", logServer: "", logTune: "", menuStyle: /[?&]ring/.test(location.search) ? "ring" : "tiles", driveSide: /[?&]lhd/.test(location.search) ? "lhd" : "rhd", backupServer: "", disNav: "1", disMedia: "1", disMediaPop: "1", dialL: "boost", dialLs: "coolant", dialR: "oil", dialRs: "hxClutchTemp", cen1: "peak", cen2: "atm", cen3: "hxVolts", cen4: "clutchLoad", perfTyres: "1", unitPressure: "bar", unitTyre: "psi", unitTemp: "C", unitSpeed: "kmh", unitTorque: "Nm", unitPower: "PS", dtcIndicator: "1", boostTarget: "1.8", tpmsSource: "sim", tpmsRelay: "0", tpmsBaud: "19200", tpmsFront: "230", tpmsRear: "220", tpmsSwap: "none", adbHome: "0", adbHomeWifi: "", demo: "1", uiScale: "100" };
     try { var saved = JSON.parse(localStorage.getItem("s1demo") || "{}"); for (var k in saved) settings[k] = saved[k]; } catch (e) {}
     var q = location.search.replace("?", "").split("&");
     q.forEach(function (p) { var kv = p.split("="); if (kv[0] && kv[0] in settings) settings[kv[0]] = decodeURIComponent(kv[1] || ""); });
@@ -2282,9 +2282,9 @@
   function bootEnd(first, skipped) {
     skipBoot = null;
     if (first === "menu") return;
-    if (skipped) { go(first, true); sweep(); return; }   // in a hurry: straight to the screen you left
-    // Left alone, it goes on to the screen you left; any touch or key keeps the Car page.
-    leaveMenu = setTimeout(function () { leaveMenu = 0; if (current === "menu" && !modalOpen()) { go(first, true); sweep(); } }, 5000);
+    if (skipped) { go(first, true); sweep(); return; }   // in a hurry: straight there
+    // Left alone, it goes on to the screen chosen in Settings; any touch or key keeps the Car page.
+    leaveMenu = setTimeout(function () { leaveMenu = 0; if (current === "menu" && !modalOpen()) { go(first, true); sweep(); } }, 3000);
     ["pointerdown", "keydown"].forEach(function (n) { document.addEventListener(n, stayOnMenu, true); });
   }
   function stayOnMenu() {
@@ -3201,6 +3201,7 @@
       (picMode() === "drawn" ? wide(unitRow("carRoof", "Contrast roof", ROOFS.map(function (r) { return [r[0], r[0] === "body" ? "None" : r[1]]; }))) : "") +
       wide(unitRow("startupAnim", "Start-up", [["1", "New"], ["classic", "Classic"], ["0", "Off"]])) +
       (settings.startupAnim === "1" ? '<div class="row">Start-up logo<span class="val">' + (introLogo() ? "yours" : "S1 badge") + '</span><span class="btn" id="logo-pick">Choose…</span>' + (introLogo() ? '<span class="btn" id="logo-clear">Remove</span>' : "") + "</div>" : "") +
+      wide(unitRow("openScreen", "Then open", [["perf", "Performance"], ["last", "Last screen"], ["menu", "Car page"]])) +
       toggle("needleSweep", "Needle sweep at start") +
       wide('<div class="row">Clutch estimate: learned gears<span class="val">' + (gears.length ? gears.join(" ") : "none yet, cruise in each gear") + '</span><span class="btn" id="clutch-reset">Reset</span></div>'));
 
@@ -3721,7 +3722,7 @@
   window.addEventListener("resize", layout);
   var first = "perf";
   try {
-    var saved = localStorage.getItem("s1screen");
+    var want = settings.openScreen || "perf", saved = want === "last" ? localStorage.getItem("s1screen") : want;
     first = (location.search.match(/screen=(\w+)/) || [])[1] || (saved !== "settings" && saved) || "perf";
   } catch (e) {}
   if (!$(first)) first = "perf";
