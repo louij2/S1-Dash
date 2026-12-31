@@ -4,6 +4,12 @@ An in-car dashboard for the Audi S1 / A1 (8X, PQ25) that runs on an Android
 head unit, styled like the car's own instrument cluster and MMI, so it reads
 as OEM+.
 
+![S1 Dash in the car: picking a map on the stalk, high-speed logging, the dials, all-wheel drive, Chrono, the logger and the three themes](docs/video/s1-dash.webp)
+
+*38 seconds, no sound ([full-size video](https://github.com/louij2/S1-Dash/raw/main/docs/video/s1-dash.mp4), a 7 MB download). The dash screens were added in the edit, with demo data. Engine data
+needs a Simos18 ECU and a Bluetooth OBD dongle; map slots and high-speed logging need a patched ECU; Haldex data
+needs OpenHaldex. No car? [Download the app](https://github.com/louij2/S1-Dash/releases/latest) and try Demo mode.*
+
 - **Gauges**: boost (manifold pressure minus atmospheric, with a peak-hold mark and your expected peak marked),
   oil temp, coolant, Haldex clutch temp, Haldex lock, mode and voltage.
 - **Engine data**: the same live set SimosTools logs: MAP and target, ambient, IAT, knock per cylinder,
