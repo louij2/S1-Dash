@@ -1,0 +1,53 @@
+# Setup
+
+[Back to the README](../README.md) · [Features](features.md) · [Where the data comes from](data-sources.md)
+
+## Which head units
+
+One APK for all of them (Android 9 and newer):
+
+- **MITM box behind the original fold-down screen** (Android 9).
+- **Carlinkit T-Box style boxes** (Android 13), which can hold several Bluetooth links at once.
+- **Big replacement screens** (10", 13", landscape or portrait) and **phones** mirrored to the car's screen.
+
+The UI picks the largest size that fits the screen, whatever its shape. Wider screens get an
+extra column of engine data, and portrait screens stack it under the dials. If the edges are
+hidden, or you'd like more on screen, **Settings › Display › Screen size** makes it smaller.
+
+## Install
+
+1. Download `S1-Dash-<version>.apk` from the [latest release](https://github.com/louij2/S1-Dash/releases/latest).
+2. Get it onto the head unit: download it there, or copy it to a **FAT32** USB stick
+   (many head units can't read exFAT) and open it with the file manager.
+   Allow "install unknown apps" when asked.
+3. Open **S1 Dash** and allow Bluetooth (and Location on Android 9) when asked.
+4. **Menu › Settings**:
+   - **OpenHaldex**: on, address `192.168.1.1`, and join the head unit to the controller's Wi-Fi.
+   - **Engine ECU**: pick the dongle type, then **Choose…** to pick it from the paired Bluetooth devices
+     (pair it in Android's Bluetooth settings first).
+   - No car handy? Turn on **Demo mode**.
+
+New versions install over the old one and keep your settings.
+For the "Open SimosTools" button, install [SimosTools](https://github.com/Switchleg1/SimosTools) as well.
+
+## Switching to CarPlay and back
+
+On a head unit that shows CarPlay through an app (ZLink, AutoKit, Carlinkit and similar):
+
+1. **Settings › Controls & CarPlay › CarPlay app › Choose…** and pick the app that shows CarPlay. Apps that look like CarPlay are listed first.
+2. A **CarPlay ↗** button then sits in the top bar of every screen (and in the Car menu). One tap opens CarPlay.
+3. To come back, tap the round **S1** button floating over CarPlay. Drag it wherever it's out of the way and it stays there. The first time, Settings asks you to allow "draw over other apps".
+4. Many Android head units can also launch an app from a steering-wheel or hardware key (look for "key learning", "steering wheel keys" or "custom key" in the head unit's car settings). Assigning one key to S1 Dash gives a one-press way back as well.
+
+## Android Auto (experimental)
+
+For cars that only have Android Auto, through a wireless dongle or the factory screen. S1 Dash
+runs on the phone and adds an icon with live readings and Haldex modes as simple lists. Android
+Auto doesn't allow the dials.
+
+1. Install S1 Dash on the phone, open it once, allow Bluetooth and set up your adapters.
+2. In Android Auto's settings, tap the version 10 times to unlock developer settings. Then, from the
+   three-dot menu, open **Developer settings** and turn on **Unknown sources**. This can reset after updates.
+3. Reconnect to the car. The S1 Dash icon is with the other apps; you may need to enable it in Android Auto's launcher settings.
+
+Wireless Android Auto may stop the phone joining OpenHaldex's Wi-Fi, which would leave Haldex readings empty.
